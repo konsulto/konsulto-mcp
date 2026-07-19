@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Local image capture in `konsulto_attach_evidence`.** New `source` option
+  (`"clipboard"` | `"latest-screenshot"`, macOS + Windows) grabs screenshot
+  bytes from the OS, since images pasted into an MCP client's chat never
+  reach the server. Clipboard reads use `osascript` / PowerShell built-ins
+  (no new dependencies); `latest-screenshot` picks the newest image in the
+  OS screenshots folder (honoring `com.apple.screencapture location`) and
+  reports its age (warn-only, no hard cutoff). Local grabs upload as
+  *unlinked* evidence and echo a downscaled JPEG back as MCP image content
+  so the agent can visually verify the grab with the user before linking;
+  `kind` defaults to `screenshot`.
+
+### Changed
+
+- `konsulto_attach_evidence`'s exactly-one rule now spans
+  `filePath`/`content`/`contentBase64`/`source`, and the tool description
+  explains why chat-pasted images can't be uploaded directly and which
+  routes to use instead.
+
 ## [0.4.0] - 2026-06-29
 
 ### Added

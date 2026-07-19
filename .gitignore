@@ -10,4 +10,5 @@ dist
 
 # Local agent guidance (not part of the public package).
 CLAUDE.md
+.claude-flow/
 

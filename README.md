@@ -121,8 +121,14 @@ Every tool is prefixed `konsulto_*` so it doesn't collide with other MCPs (Burp,
 
 | Tool | What it does |
 |---|---|
-| `konsulto_attach_evidence` | Upload a file path / inline content / base64. Returns an evidenceId. |
+| `konsulto_attach_evidence` | Upload a file path / inline content / base64 — or grab locally with `source: "clipboard"` / `"latest-screenshot"` (macOS + Windows). Local grabs echo the image back for verification before linking. Returns an evidenceId. |
 | `konsulto_add_evidence_to_finding` | Graft an evidenceId into an existing finding's body (`auto` placement walks poc → description → impact → remediation → end). |
+
+> **Screenshots pasted into the chat** never reach an MCP server — clients
+> send attachment bytes to the model's vision input only. Use
+> `source: "clipboard"` (the image is usually still on the clipboard),
+> `source: "latest-screenshot"`, or drag the image *file* into the chat so
+> its path can be passed as `filePath`.
 
 ### Scope & assets
 

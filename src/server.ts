@@ -7,6 +7,12 @@ import { ApiClient } from './auth/api-client.js';
 import { SessionState } from './context/session-state.js';
 import { loadWorkspaceConfig, WorkspaceConfig } from './context/workspace-config.js';
 import { ToolError } from './errors/agent-actionable.js';
+import {
+  captureClipboardImage,
+  captureLatestScreenshot,
+  formatAge,
+  makeImagePreview,
+} from './capture/local-capture.js';
 
 // Canonical section keys + common aliases. Pentesters say "recommendations"
 // or "mitigation" naturally; the LLM should be able to pass them through
@@ -705,7 +711,11 @@ export function buildServer(opts: {
       'Returns an evidenceId. Pass the evidenceId to konsulto_add_evidence_to_finding ' +
       'or include it in konsulto_compose_finding\'s evidence array to graft it ' +
       'into a finding\'s body. This tool only uploads — it does NOT link to a ' +
-      'finding by itself. Exactly one of filePath/content/contentBase64 must be set.',
+      'finding by itself. Exactly one of filePath/content/contentBase64/source ' +
+      'must be set. Images pasted into the chat never reach this server — for ' +
+      'those, use source: "clipboard" (image is usually still on the clipboard) ' +
+      'or source: "latest-screenshot", or have the user drag the image FILE ' +
+      'into the chat and pass its path as filePath.',
     {
       audit: z.string().optional(),
       filePath: z
@@ -720,6 +730,16 @@ export function buildServer(opts: {
         .string()
         .optional()
         .describe('Inline binary as base64. Use for small images/files.'),
+      source: z
+        .enum(['clipboard', 'latest-screenshot'])
+        .optional()
+        .describe(
+          'Grab the image locally instead of passing bytes: "clipboard" reads ' +
+            'an image off the OS clipboard; "latest-screenshot" picks the ' +
+            'newest image in the OS screenshots folder. macOS + Windows only. ' +
+            'The result echoes the grabbed image — VERIFY with the user that ' +
+            'it is the intended one before linking it to a finding.',
+        ),
       filename: z
         .string()
         .optional()
@@ -729,19 +749,20 @@ export function buildServer(opts: {
         .optional()
         .describe('Hint for how Konsulto should render this. Optional.'),
     },
-    async ({ audit, filePath, content, contentBase64, filename, kind }) => {
+    async ({ audit, filePath, content, contentBase64, source, filename, kind }) => {
       try {
         const auditId = state.resolveAuditId(audit);
-        const provided = [filePath, content, contentBase64].filter(Boolean).length;
+        const provided = [filePath, content, contentBase64, source].filter(Boolean).length;
         if (provided !== 1) {
           throw new ToolError(
-            'Exactly one of filePath, content, contentBase64 must be set.',
+            'Exactly one of filePath, content, contentBase64, source must be set.',
           );
         }
 
         let bytes: Buffer;
         let resolvedName: string;
         let mimeType: string;
+        let captured: Awaited<ReturnType<typeof captureClipboardImage>> | null = null;
         if (filePath) {
           bytes = await readFile(filePath);
           resolvedName = filename ?? basename(filePath);
@@ -750,6 +771,14 @@ export function buildServer(opts: {
           bytes = Buffer.from(content, 'utf8');
           resolvedName = filename ?? defaultFilenameForKind(kind, 'txt');
           mimeType = 'text/plain';
+        } else if (source) {
+          captured =
+            source === 'clipboard'
+              ? await captureClipboardImage()
+              : await captureLatestScreenshot();
+          bytes = captured.bytes;
+          resolvedName = filename ?? captured.filename;
+          mimeType = captured.mimeType;
         } else {
           bytes = Buffer.from(contentBase64!, 'base64');
           resolvedName = filename ?? defaultFilenameForKind(kind, 'bin');
@@ -810,16 +839,50 @@ export function buildServer(opts: {
           );
         }
 
-        return ok({
+        const payload: Record<string, unknown> = {
           evidenceId,
           filename: resolvedName,
           size: bytes.byteLength,
           mimeType,
-          kind: kind ?? 'evidence',
+          kind: kind ?? (source ? 'screenshot' : 'evidence'),
           message:
             'Upload complete. Pass this evidenceId to konsulto_add_evidence_to_finding ' +
             'or include it in konsulto_compose_finding\'s evidence array.',
-        });
+        };
+        if (!captured) return ok(payload);
+
+        // Local grab: echo the image (downscaled) so the model can visually
+        // verify the grab with the user BEFORE linking. A wrong grab stays an
+        // unlinked evidence item — never client-visible.
+        payload.source = captured.sourceDetail;
+        if (captured.capturedPath) payload.capturedPath = captured.capturedPath;
+        if (captured.ageSeconds !== undefined) {
+          payload.sourceAge = `${formatAge(captured.ageSeconds)} ago`;
+          if (captured.ageSeconds > 600) {
+            payload.ageWarning =
+              `This screenshot was taken ${formatAge(captured.ageSeconds)} ago — ` +
+              'confirm with the user that it is the intended one.';
+          }
+        }
+        payload.message =
+          'Upload complete (NOT yet linked to a finding). Verify the echoed ' +
+          'image below is the intended screenshot — confirm with the user if ' +
+          'in doubt — then pass this evidenceId to ' +
+          'konsulto_add_evidence_to_finding or konsulto_compose_finding. If ' +
+          'it is the wrong image, simply do not link it.';
+        const preview = await makeImagePreview(bytes, mimeType);
+        if (!preview) {
+          payload.previewUnavailable =
+            'Could not render an image echo — verify via filename, size and age instead.';
+        }
+        return {
+          content: [
+            { type: 'text' as const, text: JSON.stringify(payload, null, 2) },
+            ...(preview
+              ? [{ type: 'image' as const, data: preview.data, mimeType: preview.mimeType }]
+              : []),
+          ],
+        };
       } catch (err) {
         return errResult(err);
       }
