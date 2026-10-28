@@ -62,6 +62,19 @@ const SECTION_DESCRIPTION =
 // they are NOT exhaustive. The backend validates and returns an actionable
 // error for an unknown key, so we keep this a free-form string (the same
 // discovery-tool pattern as konsulto_get_finding_format).
+// A finding's asset reference — the exact shape the backend validates.
+// `z.any()` here let mis-shaped refs through to compose, where Mongoose
+// stored them as bare `{ _id }` entries that broke later saves.
+const ASSET_REF_SCHEMA = z
+  .object({
+    type: z.string().describe('Asset type, as returned by konsulto_list_assets'),
+    ref: z
+      .string()
+      .describe('The asset `id` returned by konsulto_list_assets — put it in `ref`, not `id`/`_id`'),
+    endpoint: z.string().optional().describe('URL / hostname / IP shown for the asset'),
+  })
+  .describe('Asset reference { type, ref, endpoint? }');
+
 const STATUS_KEY_DESCRIPTION =
   'Tenant status KEY. Tenants customize statuses — call ' +
   'konsulto_list_finding_statuses for valid keys. Built-in examples: ' +
@@ -516,7 +529,13 @@ export function buildServer(opts: {
           }),
         )
         .optional(),
-      assets: z.array(z.any()).optional(),
+      assets: z
+        .array(ASSET_REF_SCHEMA)
+        .optional()
+        .describe(
+          'Affected assets as { type, ref, endpoint? }. Simpler: omit and call ' +
+            'konsulto_link_asset after the finding is created.',
+        ),
     },
     async ({ audit, templateId, severity, title, sections, fields, evidence, assets }) => {
       try {
@@ -633,7 +652,7 @@ export function buildServer(opts: {
             .optional(),
           status: z.string().optional().describe(STATUS_KEY_DESCRIPTION),
           taxonomy: z.any().optional(),
-          assets: z.array(z.any()).optional(),
+          assets: z.array(ASSET_REF_SCHEMA).optional(),
         })
         .passthrough(),
     },
@@ -1165,7 +1184,15 @@ export function buildServer(opts: {
         }
 
         // 3) Patch the finding's assets[] to include this asset, dedupe by ref.
-        const existing = Array.isArray(finding?.assets) ? finding.assets : [];
+        // Keep only well-formed refs: a bare `{ _id }` left by an old compose
+        // would make the backend reject the whole PUT.
+        const existing = (Array.isArray(finding?.assets) ? finding.assets : [])
+          .filter((a: any) => typeof a?.type === 'string' && typeof a?.ref === 'string')
+          .map((a: any) => ({
+            type: a.type,
+            ref: a.ref,
+            ...(a.endpoint ? { endpoint: a.endpoint } : {}),
+          }));
         const assetId = String(asset._id ?? asset.id);
         const already = existing.some(
           (a: any) => String(a?.ref ?? '') === assetId,

@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so the agent can visually verify the grab with the user before linking;
   `kind` defaults to `screenshot`.
 
+### Fixed
+
+- **Asset refs are validated at the tool boundary.** `konsulto_compose_finding`
+  and `konsulto_update_finding` now require `assets[]` entries shaped as
+  `{ type, ref, endpoint? }` (previously `z.any()`), so a mis-shaped ref can
+  no longer be stored as a bare `{ _id }` that broke every later save of the
+  finding. `konsulto_link_asset` also drops any such legacy entries before
+  patching, so findings damaged earlier heal on the next link.
+- The MCP server now reports its real package version to clients (it was
+  pinned at `0.2.0`).
+
 ### Changed
 
 - `konsulto_attach_evidence`'s exactly-one rule now spans
