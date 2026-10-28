@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { readFile } from 'node:fs/promises';
@@ -52,6 +53,10 @@ function normalizeSection(input: string): string {
   return SECTION_ALIASES[norm] ?? norm;
 }
 
+// Single source of truth for the version clients see in `initialize` — read
+// from package.json so a release bump can't leave this stale again.
+const PACKAGE_VERSION: string = createRequire(import.meta.url)('../package.json').version;
+
 const SECTION_DESCRIPTION =
   'Section name. Canonical: description, poc, impact, remediation, references. ' +
   'Aliases accepted: summary, recommendations, mitigation, fix, steps to reproduce, etc.';
@@ -93,7 +98,7 @@ export function buildServer(opts: {
 
   const server = new McpServer({
     name: 'konsulto',
-    version: '0.2.0',
+    version: PACKAGE_VERSION,
   });
 
   // ---------------------------------------------------------------------------
