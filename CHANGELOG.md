@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`language` option on `konsulto_get_finding_format`.** Forwards to the
+  backend's existing `language` query param so an agent can request the
+  authoring contract in a specific language (e.g. `he`) instead of the audit's
+  report language.
+
+### Fixed
+
+- **`layoutId` on `konsulto_get_finding_format` is validated as a 24-char hex
+  ID.** With no `language` option available, agents were passing language
+  codes as `layoutId`, which the backend failed on with a 500.
+
 ## [0.5.0] - 2026-10-28
 
 ### Added

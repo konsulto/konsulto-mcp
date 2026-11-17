@@ -593,14 +593,29 @@ export function buildServer(opts: {
         .string()
         .optional()
         .describe('Template whose sections + markdown starter to return.'),
-      layoutId: z.string().optional().describe('Explicit layout override.'),
+      layoutId: z
+        .string()
+        .regex(/^[0-9a-fA-F]{24}$/, 'layoutId must be a 24-character hex layout ID (not a language code — use `language`).')
+        .optional()
+        .describe(
+          'Explicit finding-layout ID (24-char hex) to override the audit\'s ' +
+            'layout. Rarely needed. NOT a language — use `language` for that.',
+        ),
+      language: z
+        .string()
+        .optional()
+        .describe(
+          'Language code to author in (e.g. "he", "en"). Defaults to the ' +
+            "audit's report language; the response lists `availableLanguages`.",
+        ),
     },
-    async ({ audit, templateId, layoutId }) => {
+    async ({ audit, templateId, layoutId, language }) => {
       try {
         const auditId = state.resolveAuditId(audit);
         const params: Record<string, string> = { auditId };
         if (templateId) params.templateId = templateId;
         if (layoutId) params.layoutId = layoutId;
+        if (language) params.language = language;
         const data = (await client.get<any>('/findings/compose-format', {
           params,
         })) as any;
