@@ -501,6 +501,19 @@ export function buildServer(opts: {
       severity: z
         .enum(['critical', 'high', 'medium', 'low', 'informative'])
         .optional(),
+      likelihood: z
+        .enum(['low', 'medium', 'high'])
+        .optional()
+        .describe(
+          'How likely exploitation is. Shown beside the severity in the editor ' +
+            'and on the report. Pass it together with impactLevel on every ' +
+            'finding, consistent with the severity; if omitted, the template ' +
+            'defaults apply when the template severity is kept, else it stays empty.',
+        ),
+      impactLevel: z
+        .enum(['low', 'medium', 'high'])
+        .optional()
+        .describe('Impact if exploited. Pass together with likelihood.'),
       title: z.string().optional().describe('Finding title.'),
       sections: z
         .record(z.string())
@@ -542,7 +555,18 @@ export function buildServer(opts: {
             'konsulto_link_asset after the finding is created.',
         ),
     },
-    async ({ audit, templateId, severity, title, sections, fields, evidence, assets }) => {
+    async ({
+      audit,
+      templateId,
+      severity,
+      likelihood,
+      impactLevel,
+      title,
+      sections,
+      fields,
+      evidence,
+      assets,
+    }) => {
       try {
         const auditId = state.resolveAuditId(audit);
         // Normalize section keys (recommendation → remediation, etc.) so the
@@ -559,6 +583,8 @@ export function buildServer(opts: {
           auditId,
           templateId,
           severity,
+          likelihood,
+          impactLevel,
           sections: normSections,
           fields: mergedFields,
           evidence: evidence ?? [],
@@ -659,7 +685,7 @@ export function buildServer(opts: {
   server.tool(
     'konsulto_update_finding',
     'Update scalar fields on an existing finding. Use this for changing ' +
-      'title, severity, status, taxonomy, or assets — NOT for editing the ' +
+      'title, severity, likelihood, impactLevel, status, taxonomy, or assets — NOT for editing the ' +
       'prose body (use konsulto_append_to_section / konsulto_replace_section ' +
       'for that). NOT for evidence (use konsulto_add_evidence_to_finding).',
     {
@@ -670,6 +696,8 @@ export function buildServer(opts: {
           severity: z
             .enum(['critical', 'high', 'medium', 'low', 'informative'])
             .optional(),
+          likelihood: z.enum(['low', 'medium', 'high']).optional(),
+          impactLevel: z.enum(['low', 'medium', 'high']).optional(),
           status: z.string().optional().describe(STATUS_KEY_DESCRIPTION),
           taxonomy: z.any().optional(),
           assets: z.array(ASSET_REF_SCHEMA).optional(),

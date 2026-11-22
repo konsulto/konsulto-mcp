@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authoring contract in a specific language (e.g. `he`) instead of the audit's
   report language.
 
+- **`likelihood` and `impactLevel` on `konsulto_compose_finding` and
+  `konsulto_update_finding`.** Composed findings were saved with a severity
+  only, so the report's findings rows omitted both dimensions. When omitted on
+  compose, the backend uses the template's defaults (while the template
+  severity is kept) and otherwise leaves them empty.
+
 ### Fixed
 
 - **`layoutId` on `konsulto_get_finding_format` is validated as a 24-char hex
