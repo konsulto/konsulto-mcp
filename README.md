@@ -111,18 +111,18 @@ Every tool is prefixed `konsulto_*` so it doesn't collide with other MCPs (Burp,
 | Tool | What it does |
 |---|---|
 | `konsulto_get_finding_format` | Return the section structure + markdown authoring rules (and an optional template starter) for composing a finding in this audit. Call before `compose_finding`. |
-| `konsulto_compose_finding` | Create a finding with a fully-formatted body. Author each section as markdown in `sections`; the backend converts it to rich Tiptap (code blocks, tables, lists, links) + grafts evidence. |
+| `konsulto_compose_finding` | Create a finding with a fully-formatted body. Author each section as markdown in `sections`; the backend converts it to rich Tiptap (code blocks, tables, lists, links). Place images inline with `![caption](evidence:<evidenceId>)`; pass `language` for the heading language. Reports where each image landed and any unfilled image placeholders. |
 | `konsulto_update_finding` | Change scalar fields (title, severity, status, taxonomy, assets). |
 | `konsulto_bulk_update_status` | Mass status change. Supports `dryRun: true` for preview. |
 | `konsulto_append_to_section` | Add markdown prose to a section. Section names accept aliases (recommendations, mitigation, fix, summary, etc.) — they normalize to canonical keys server-side. |
-| `konsulto_replace_section` | Replace a section's prose. Old content saved on the audit trail. |
+| `konsulto_replace_section` | Replace a section's prose (also the way to reorder its images — keep each `![caption](…)` line as read). Refuses to drop existing images unless `dropImages: true`. Old content saved on the audit trail. |
 
 ### Evidence
 
 | Tool | What it does |
 |---|---|
 | `konsulto_attach_evidence` | Upload a file path / inline content / base64 — or grab locally with `source: "clipboard"` / `"latest-screenshot"` (macOS + Windows). Local grabs echo the image back for verification before linking. Returns an evidenceId. |
-| `konsulto_add_evidence_to_finding` | Graft an evidenceId into an existing finding's body (`auto` placement walks poc → description → impact → remediation → end). |
+| `konsulto_add_evidence_to_finding` | Put an evidenceId into an existing finding's body: `placeholder` replaces a `[Insert screenshot of …]` line, `afterText` inserts after a given step, otherwise end of section (`auto` walks poc → description → impact → remediation → end). |
 
 > **Screenshots pasted into the chat** never reach an MCP server — clients
 > send attachment bytes to the model's vision input only. Use

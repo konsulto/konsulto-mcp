@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Requires the backend release that ships inline evidence anchors; against an
+older backend the new options are ignored and behaviour is unchanged.
+
+### Added
+
+- **Inline image anchors.** Place a screenshot exactly where it belongs by
+  writing `![caption](evidence:<evidenceId>)` in the section markdown of
+  `konsulto_compose_finding`, `konsulto_append_to_section` and
+  `konsulto_replace_section` — story-style PoCs (text → image → text → code →
+  image) now come out in order instead of every image landing at the end.
+- **Image placeholders.** A template line such as
+  `[Insert screenshot of the 200 response]` can be replaced by an image:
+  `placeholder` on `konsulto_add_evidence_to_finding` and on
+  `konsulto_compose_finding`'s `evidence[]`. Unfilled placeholders are
+  reported back.
+- **`afterText` on `konsulto_add_evidence_to_finding`** — insert an image
+  right after the step/paragraph containing a text snippet.
+- **`language` on `konsulto_compose_finding`** so section headings match the
+  language requested from `konsulto_get_finding_format`.
+- **Placement report.** Compose / add-evidence / section edits now say where
+  each image landed, which placeholders are unfilled, and which image links
+  were dropped.
+- **`dropImages` on `konsulto_replace_section`.** A replace that would delete
+  an existing screenshot is refused unless this is set.
+
+### Fixed
+
+- **Hebrew findings.** `konsulto_read_section` and the section write tools
+  now recognise Hebrew section headings and custom section names.
+- **Images in `konsulto_get_finding` / `konsulto_read_section` output** are
+  rendered as clean `![caption](ref)` lines (previously dropped inside lists
+  or rendered with raw attributes), and can be sent back unchanged to keep
+  them when rewriting a section.
+
 ## [0.6.0] - 2026-11-22
 
 ### Added

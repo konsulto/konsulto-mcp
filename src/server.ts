@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { toMarkdown } from 'tiptap-converter';
+import { withReadableImages } from './render/body-images.js';
 import { ApiClient } from './auth/api-client.js';
 import { SessionState } from './context/session-state.js';
 import { loadWorkspaceConfig, WorkspaceConfig } from './context/workspace-config.js';
@@ -44,7 +45,27 @@ const SECTION_ALIASES: Record<string, string> = {
   references: 'references',
   links: 'references',
   sources: 'references',
+  // Hebrew headings (mirrors the backend alias map) so section tools work on
+  // Hebrew findings too.
+  תיאור: 'description',
+  פרטים: 'description',
+  'הוכחת היתכנות': 'poc',
+  'שלבים לשחזור': 'poc',
+  השפעה: 'impact',
+  'המלצות לתיקון': 'remediation',
+  המלצה: 'remediation',
+  המלצות: 'remediation',
+  תיקון: 'remediation',
+  הפניות: 'references',
+  מקורות: 'references',
 };
+
+// How to put an image where it belongs — shared by the write tools.
+const IMAGE_ANCHOR_HELP =
+  'IMAGES: upload each one with konsulto_attach_evidence, then place it on its ' +
+  'own line exactly where it belongs: ![caption](evidence:<evidenceId>). Write ' +
+  'a PoC as a story — step text, its screenshot, next step, code blocks in ' +
+  'between. External image URLs are dropped.';
 
 function normalizeSection(input: string): string {
   const norm = input.toLowerCase().trim();
@@ -490,8 +511,12 @@ export function buildServer(opts: {
       'every other one on the audit. Call konsulto_get_finding_format FIRST to ' +
       'learn the exact sections + markdown rules for this audit. Do NOT pass ' +
       'Tiptap JSON, and do NOT repeat the section heading inside the markdown ' +
-      '(the backend emits it). Evidence is grafted at the requested section ' +
-      '("auto" walks poc → description → impact → remediation → end).',
+      '(the backend emits it). ' +
+      IMAGE_ANCHOR_HELP +
+      ' If the template starter contains an image placeholder such as ' +
+      '"[Insert screenshot of the 200 response]", replace that line with the ' +
+      'matching image anchor. The result reports where every image landed and ' +
+      'which placeholders are still unfilled — relay those to the user.',
     {
       audit: z.string().optional().describe('Audit ID. Defaults to active audit.'),
       templateId: z
@@ -515,6 +540,14 @@ export function buildServer(opts: {
         .optional()
         .describe('Impact if exploited. Pass together with likelihood.'),
       title: z.string().optional().describe('Finding title.'),
+      language: z
+        .string()
+        .optional()
+        .describe(
+          'Language of the section headings ("he", "en"). Pass the same value ' +
+            'you gave konsulto_get_finding_format. When omitted: the audit\'s ' +
+            'content language, else the language the finding is written in.',
+        ),
       sections: z
         .record(z.string())
         .optional()
@@ -522,7 +555,8 @@ export function buildServer(opts: {
           'Per-section GFM Markdown. Keys: description, poc, impact, ' +
             'remediation, references (aliases like "recommendation" accepted), ' +
             'plus any custom section from get_finding_format. Each value is ' +
-            'markdown WITHOUT its own heading. This is the preferred input.',
+            'markdown WITHOUT its own heading. This is the preferred input. ' +
+            'Place images inline with ![caption](evidence:<evidenceId>).',
         ),
       fields: z
         .object({
@@ -544,9 +578,21 @@ export function buildServer(opts: {
             section: z
               .enum(['auto', 'description', 'poc', 'impact', 'remediation', 'references'])
               .optional(),
+            placeholder: z
+              .string()
+              .optional()
+              .describe(
+                'Text of the template image placeholder this image replaces, ' +
+                  'e.g. "200 response" for "[Insert screenshot of the 200 response]".',
+              ),
           }),
         )
-        .optional(),
+        .optional()
+        .describe(
+          'LEGACY placement — appends each image to the END of a section (or ' +
+            'fills a placeholder). Prefer inline ![caption](evidence:<id>) ' +
+            'anchors in `sections` for exact positioning.',
+        ),
       assets: z
         .array(ASSET_REF_SCHEMA)
         .optional()
@@ -562,6 +608,7 @@ export function buildServer(opts: {
       likelihood,
       impactLevel,
       title,
+      language,
       sections,
       fields,
       evidence,
@@ -585,6 +632,7 @@ export function buildServer(opts: {
           severity,
           likelihood,
           impactLevel,
+          language,
           sections: normSections,
           fields: mergedFields,
           evidence: evidence ?? [],
@@ -598,6 +646,7 @@ export function buildServer(opts: {
             severity: created.severity,
             status: created.status,
           },
+          ...composeOutcome(created.compose),
           webUrl: client.webUrl(`/audits/${auditId}/findings/${created._id ?? created.id}`),
         });
       } catch (err) {
@@ -913,8 +962,10 @@ export function buildServer(opts: {
           mimeType,
           kind: kind ?? (source ? 'screenshot' : 'evidence'),
           message:
-            'Upload complete. Pass this evidenceId to konsulto_add_evidence_to_finding ' +
-            'or include it in konsulto_compose_finding\'s evidence array.',
+            'Upload complete. Place it with ![caption](evidence:' + evidenceId + ') ' +
+            'in the section markdown of konsulto_compose_finding / ' +
+            'konsulto_append_to_section, or use konsulto_add_evidence_to_finding ' +
+            'for an existing finding.',
         };
         if (!captured) return ok(payload);
 
@@ -958,11 +1009,14 @@ export function buildServer(opts: {
 
   server.tool(
     'konsulto_add_evidence_to_finding',
-    'Graft an already-uploaded attachment into an existing finding\'s body ' +
-      'at the named section. The "auto" section walks poc → description → ' +
-      'impact → remediation → end-of-doc. Use this when adding evidence ' +
-      'after the finding was created (e.g. screenshots taken later, additional ' +
-      'reproduction logs).',
+    'Put an already-uploaded image into an existing finding\'s body. Be ' +
+      'precise about WHERE: `placeholder` replaces a template image ' +
+      'placeholder ("[Insert screenshot of …]"), `afterText` inserts right ' +
+      'after the step/paragraph containing that text. With neither, the image ' +
+      'goes to the END of the section ("auto" walks poc → description → ' +
+      'impact → remediation → end of finding). Read the finding first ' +
+      '(konsulto_get_finding) to pick the spot. The result says where the ' +
+      'image landed.',
     {
       findingId: z.string(),
       evidenceId: z.string().describe('Returned by konsulto_attach_evidence.'),
@@ -973,8 +1027,22 @@ export function buildServer(opts: {
         .describe(
           `${SECTION_DESCRIPTION} Or use "auto" (default) to walk poc → description → impact → remediation → end-of-doc.`,
         ),
+      placeholder: z
+        .string()
+        .optional()
+        .describe(
+          'Replace the image placeholder containing this text, e.g. "200 ' +
+            'response" for "[Insert screenshot of the 200 response]".',
+        ),
+      afterText: z
+        .string()
+        .optional()
+        .describe(
+          'Insert right after the block (paragraph, list, code block) that ' +
+            'contains this exact text snippet. Scoped to `section` when given.',
+        ),
     },
-    async ({ findingId, evidenceId, caption, section }) => {
+    async ({ findingId, evidenceId, caption, section, placeholder, afterText }) => {
       try {
         const resolvedSection = section
           ? section.toLowerCase().trim() === 'auto'
@@ -983,10 +1051,14 @@ export function buildServer(opts: {
           : 'auto';
         const updated = (await client.post<any>(
           `/findings/${findingId}/evidence`,
-          { evidenceId, caption, section: resolvedSection },
+          { evidenceId, caption, section: resolvedSection, placeholder, afterText },
         )) as any;
         return ok({
           findingId: String(updated._id ?? updated.id),
+          ...(updated.placement ? { placement: updated.placement } : {}),
+          ...(updated.unfilledPlaceholders?.length
+            ? { unfilledPlaceholders: updated.unfilledPlaceholders }
+            : {}),
           webUrl: client.webUrl(
             `/audits/${updated.auditId}/findings/${updated._id ?? updated.id}`,
           ),
@@ -1006,7 +1078,8 @@ export function buildServer(opts: {
     'Append markdown prose to a named section of a finding. Use this to add ' +
       'a paragraph or two without touching the rest of the finding. Content ' +
       'is markdown — paragraphs, lists, code blocks, links. The backend ' +
-      'converts it to the finding\'s rich-text format.',
+      'converts it to the finding\'s rich-text format. ' +
+      IMAGE_ANCHOR_HELP,
     {
       findingId: z.string(),
       section: z.string().describe(SECTION_DESCRIPTION),
@@ -1016,13 +1089,14 @@ export function buildServer(opts: {
       try {
         const canonical = normalizeSection(section);
         const updated = (await client.patch<any>(
-          `/findings/${findingId}/sections/${canonical}`,
+          `/findings/${findingId}/sections/${encodeURIComponent(canonical)}`,
           { action: 'append', content },
         )) as any;
         return ok({
           findingId: String(updated._id ?? updated.id),
           section: canonical,
           action: 'append',
+          ...editOutcome(updated.edit),
           webUrl: client.webUrl(
             `/audits/${updated.auditId}/findings/${updated._id ?? updated.id}`,
           ),
@@ -1038,23 +1112,33 @@ export function buildServer(opts: {
     'Replace the entire prose under a named section. The previous content ' +
       'is preserved on the audit trail (recoverable). Prefer ' +
       'konsulto_append_to_section unless the user explicitly wants to ' +
-      'rewrite the section. Content is markdown.',
+      'rewrite the section. Content is markdown. Use this to REORDER a ' +
+      'section into a story: read it (konsulto_read_section), then send it ' +
+      'back with each existing image line ![caption](…) moved to where it ' +
+      'belongs — copy the image reference exactly as read. A replace that ' +
+      'would lose an existing image is refused unless dropImages is true. ' +
+      IMAGE_ANCHOR_HELP,
     {
       findingId: z.string(),
       section: z.string().describe(SECTION_DESCRIPTION),
       content: z.string().describe('Markdown that replaces the section\'s current prose.'),
+      dropImages: z
+        .boolean()
+        .optional()
+        .describe('Set true only when the user wants the section\'s existing images removed.'),
     },
-    async ({ findingId, section, content }) => {
+    async ({ findingId, section, content, dropImages }) => {
       try {
         const canonical = normalizeSection(section);
         const updated = (await client.patch<any>(
-          `/findings/${findingId}/sections/${canonical}`,
-          { action: 'replace', content },
+          `/findings/${findingId}/sections/${encodeURIComponent(canonical)}`,
+          { action: 'replace', content, ...(dropImages ? { dropImages: true } : {}) },
         )) as any;
         return ok({
           findingId: String(updated._id ?? updated.id),
           section: canonical,
           action: 'replace',
+          ...editOutcome(updated.edit),
           webUrl: client.webUrl(
             `/audits/${updated.auditId}/findings/${updated._id ?? updated.id}`,
           ),
@@ -1299,6 +1383,49 @@ function errResult(err: unknown) {
   };
 }
 
+// What compose did with language + images, trimmed to what an agent acts on.
+// Absent on older backends — then nothing is added.
+function composeOutcome(compose: any): Record<string, unknown> {
+  if (!compose || typeof compose !== 'object') return {};
+  const out: Record<string, unknown> = {};
+  if (compose.language) out.language = compose.language;
+  if (compose.placements?.length) out.images = compose.placements;
+  const notes: string[] = [];
+  const fallback = (compose.placements ?? []).filter(
+    (p: any) => p.placement === 'section' || p.placement === 'end-of-finding',
+  );
+  if (fallback.length) {
+    notes.push(
+      `${fallback.length} image(s) had no exact position and were appended at the ` +
+        'end of a section — tell the user, or reorder with konsulto_replace_section.',
+    );
+  }
+  if (compose.unfilledPlaceholders?.length) {
+    out.unfilledPlaceholders = compose.unfilledPlaceholders;
+    notes.push('Some image placeholders are still unfilled — ask the user for those screenshots.');
+  }
+  if (compose.unresolvedEvidenceIds?.length) {
+    out.unresolvedEvidenceIds = compose.unresolvedEvidenceIds;
+    notes.push('Some evidence ids were not found in this audit and were NOT added.');
+  }
+  if (compose.droppedImages) {
+    notes.push(`${compose.droppedImages} external image link(s) were dropped — upload them as evidence instead.`);
+  }
+  if (notes.length) out.notes = notes;
+  return out;
+}
+
+function editOutcome(edit: any): Record<string, unknown> {
+  if (!edit || typeof edit !== 'object') return {};
+  const out: Record<string, unknown> = {};
+  if (edit.placedEvidenceIds?.length) out.imagesPlaced = edit.placedEvidenceIds;
+  if (edit.unfilledPlaceholders?.length) out.unfilledPlaceholders = edit.unfilledPlaceholders;
+  if (edit.droppedImages) {
+    out.note = `${edit.droppedImages} image link(s) were dropped — only evidence anchors and images already in this finding are kept.`;
+  }
+  return out;
+}
+
 function defaultFilenameForKind(kind: string | undefined, ext: string): string {
   const base = kind ? kind.replace(/[^a-z0-9-]/gi, '-') : 'evidence';
   return `${base}-${Date.now()}.${ext}`;
@@ -1310,7 +1437,7 @@ function defaultFilenameForKind(kind: string | undefined, ext: string): string {
 function renderBodyMarkdownSafe(body: unknown): string {
   if (!body || typeof body !== 'object') return '';
   try {
-    return toMarkdown(body as any);
+    return toMarkdown(withReadableImages(body as any));
   } catch {
     return '';
   }
@@ -1348,7 +1475,7 @@ function extractSectionMarkdown(body: any, sectionKey: string): string | null {
 
   const slice = body.content.slice(headingIdx, endIdx);
   try {
-    return toMarkdown({ type: 'doc', content: slice });
+    return toMarkdown(withReadableImages({ type: 'doc', content: slice }));
   } catch {
     return '';
   }
@@ -1360,6 +1487,8 @@ function sectionMatches(headingText: string, sectionKey: string): boolean {
   const norm = headingText.toLowerCase().trim();
   const exact = SECTION_ALIASES[norm];
   if (exact === sectionKey) return true;
+  // Custom sections are addressed by their heading text.
+  if (norm === sectionKey.toLowerCase().trim()) return true;
 
   switch (sectionKey) {
     case 'poc':
