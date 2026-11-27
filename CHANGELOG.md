@@ -29,6 +29,10 @@ older backend the new options are ignored and behaviour is unchanged.
 - **Placement report.** Compose / add-evidence / section edits now say where
   each image landed, which placeholders are unfilled, and which image links
   were dropped.
+- **`konsulto_delete_finding`.** Deletes one finding by ID — a soft delete to
+  Trash, restorable from the web app. Two-step by design: the first call
+  returns a preview and deletes nothing; `confirm: true` performs the delete.
+  Requires the `findings:delete` permission. No bulk or delete-by-search.
 - **`dropImages` on `konsulto_replace_section`.** A replace that would delete
   an existing screenshot is refused unless this is set.
 

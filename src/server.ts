@@ -774,6 +774,81 @@ export function buildServer(opts: {
   );
 
   server.tool(
+    'konsulto_delete_finding',
+    'Delete ONE finding (moves it to Trash — restorable from the Konsulto web ' +
+      'app until the retention period ends). Use only when the user ' +
+      'explicitly asks to delete or remove a specific finding, e.g. a ' +
+      'duplicate or one created by mistake. Never delete to "replace" a ' +
+      'finding — edit it instead. TWO STEPS: call first WITHOUT confirm to ' +
+      'get a preview, show it to the user, and only after they agree call ' +
+      'again with confirm: true. One finding per call, by ID only.',
+    {
+      findingId: z
+        .string()
+        .regex(/^[0-9a-fA-F]{24}$/, 'findingId must be a 24-character hex finding ID.')
+        .describe('ID of the finding to delete (from konsulto_search_findings).'),
+      confirm: z
+        .boolean()
+        .optional()
+        .describe(
+          'Leave unset for the preview. Set true ONLY after the user has seen ' +
+            'the preview and confirmed this exact finding.',
+        ),
+    },
+    async ({ findingId, confirm }) => {
+      try {
+        // Always re-read: the preview is what the user approves, and the
+        // confirm call must act on a finding that still exists.
+        const finding = (await client.get<any>(`/findings/${findingId}`)) as any;
+        const id = String(finding._id ?? finding.id);
+        const published = String(finding.publishedToPortal?.state ?? '').startsWith('published');
+        const summary = {
+          id,
+          title: finding.title,
+          severity: finding.severity,
+          status: finding.status,
+          images: Array.isArray(finding.evidenceBundleIds) ? finding.evidenceBundleIds.length : 0,
+          linkedAssets: Array.isArray(finding.assets) ? finding.assets.length : 0,
+          sharedToClientPortal: published,
+          webUrl: client.webUrl(`/audits/${finding.auditId}/findings/${id}`),
+        };
+        if (confirm !== true) {
+          return ok({
+            preview: true,
+            deleted: false,
+            finding: summary,
+            effects: [
+              'Moves the finding to Trash (restorable from the web app).',
+              'Removes it from the audit\'s severity counts and marks reports built from this audit as out of date.',
+              ...(published ? ['Unpublishes it from the client portal.'] : []),
+            ],
+            message:
+              'NOTHING was deleted. Show this finding to the user and ask them to ' +
+              'confirm. Then call again with confirm: true.',
+          });
+        }
+        const removed = (await client.delete<any>(`/findings/${id}`)) as any;
+        // The API returns how many findings it moved to Trash; 0 means it was
+        // already deleted (or a concurrent delete won the race).
+        const count = typeof removed === 'number' ? removed : Number(removed?.data ?? removed?.count ?? 1);
+        if (count === 0) {
+          throw new ToolError(`Finding ${id} was not deleted — it is already in Trash.`);
+        }
+        return ok({
+          deleted: true,
+          finding: { id, title: summary.title, severity: summary.severity },
+          message:
+            'Moved to Trash. It can be restored from Trash in the Konsulto web app ' +
+            'until the retention period ends.',
+          auditUrl: client.webUrl(`/audits/${finding.auditId}`),
+        });
+      } catch (err) {
+        return errResult(err);
+      }
+    },
+  );
+
+  server.tool(
     'konsulto_bulk_update_status',
     'Change the status of many findings at once. Use for "client confirmed ' +
       'the fix on all of these" or "all stale findings should be closed". ' +

@@ -114,6 +114,7 @@ Every tool is prefixed `konsulto_*` so it doesn't collide with other MCPs (Burp,
 | `konsulto_compose_finding` | Create a finding with a fully-formatted body. Author each section as markdown in `sections`; the backend converts it to rich Tiptap (code blocks, tables, lists, links). Place images inline with `![caption](evidence:<evidenceId>)`; pass `language` for the heading language. Reports where each image landed and any unfilled image placeholders. |
 | `konsulto_update_finding` | Change scalar fields (title, severity, status, taxonomy, assets). |
 | `konsulto_bulk_update_status` | Mass status change. Supports `dryRun: true` for preview. |
+| `konsulto_delete_finding` | Delete one finding by ID (moves it to Trash, restorable from the web app). Two-step: the first call previews, `confirm: true` deletes. |
 | `konsulto_append_to_section` | Add markdown prose to a section. Section names accept aliases (recommendations, mitigation, fix, summary, etc.) — they normalize to canonical keys server-side. |
 | `konsulto_replace_section` | Replace a section's prose (also the way to reorder its images — keep each `![caption](…)` line as read). Refuses to drop existing images unless `dropImages: true`. Old content saved on the audit trail. |
 
