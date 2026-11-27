@@ -36,10 +36,25 @@ older backend the new options are ignored and behaviour is unchanged.
 - **`dropImages` on `konsulto_replace_section`.** A replace that would delete
   an existing screenshot is refused unless this is set.
 
+### Changed
+
+- **Section names are resolved by the backend only.** The MCP's hand-copied
+  alias table is gone; section tools pass the name through and the backend
+  maps standard keys, aliases (any language) and custom heading text. Needs
+  the backend that serves `GET /findings/:id/sections`.
+
 ### Fixed
 
-- **Hebrew findings.** `konsulto_read_section` and the section write tools
-  now recognise Hebrew section headings and custom section names.
+- **Content landing in the wrong place on layouts with free-form headings.**
+  Composing with standard keys (`description`, `poc`, `references`) on a
+  layout whose headings are worded differently (e.g. Hebrew "תיאור הממצא",
+  "תיאור ושחזור", "קישורים") left the layout's sections empty and appended
+  duplicates. The backend now maps each heading to its standard key, and
+  `konsulto_compose_finding` reports `unmatchedSections` + `validSections`
+  when a key still matches nothing, instead of appending silently.
+- **`konsulto_get_finding` lists the finding's `sections`** (key + title), and
+  `konsulto_read_section` / the section write tools address the same section
+  whatever its heading is called.
 - **Images in `konsulto_get_finding` / `konsulto_read_section` output** are
   rendered as clean `![caption](ref)` lines (previously dropped inside lists
   or rendered with raw attributes), and can be sent back unchanged to keep

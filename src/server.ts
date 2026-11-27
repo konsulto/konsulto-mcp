@@ -16,50 +16,6 @@ import {
   makeImagePreview,
 } from './capture/local-capture.js';
 
-// Canonical section keys + common aliases. Pentesters say "recommendations"
-// or "mitigation" naturally; the LLM should be able to pass them through
-// without having to know the canonical name. Anything not in this map
-// falls through to the backend, which 400s with a clear list of valid
-// sections — so unknown inputs get a useful error rather than a silent
-// rejection at the zod schema layer.
-const SECTION_ALIASES: Record<string, string> = {
-  description: 'description',
-  summary: 'description',
-  details: 'description',
-  poc: 'poc',
-  'proof of concept': 'poc',
-  'steps to reproduce': 'poc',
-  steps: 'poc',
-  impact: 'impact',
-  'business impact': 'impact',
-  remediation: 'remediation',
-  remediations: 'remediation',
-  recommendation: 'remediation',
-  recommendations: 'remediation',
-  mitigation: 'remediation',
-  mitigations: 'remediation',
-  solution: 'remediation',
-  solutions: 'remediation',
-  fix: 'remediation',
-  fixes: 'remediation',
-  references: 'references',
-  links: 'references',
-  sources: 'references',
-  // Hebrew headings (mirrors the backend alias map) so section tools work on
-  // Hebrew findings too.
-  תיאור: 'description',
-  פרטים: 'description',
-  'הוכחת היתכנות': 'poc',
-  'שלבים לשחזור': 'poc',
-  השפעה: 'impact',
-  'המלצות לתיקון': 'remediation',
-  המלצה: 'remediation',
-  המלצות: 'remediation',
-  תיקון: 'remediation',
-  הפניות: 'references',
-  מקורות: 'references',
-};
-
 // How to put an image where it belongs — shared by the write tools.
 const IMAGE_ANCHOR_HELP =
   'IMAGES: upload each one with konsulto_attach_evidence, then place it on its ' +
@@ -67,11 +23,11 @@ const IMAGE_ANCHOR_HELP =
   'a PoC as a story — step text, its screenshot, next step, code blocks in ' +
   'between. External image URLs are dropped.';
 
+// Section names are resolved by the BACKEND (standard keys, aliases in any
+// language, custom heading text). The MCP only tidies whitespace/case — it
+// deliberately keeps no alias table of its own, which is how the two drifted.
 function normalizeSection(input: string): string {
-  const norm = input.toLowerCase().trim();
-  // Canonical aliases win; otherwise return the normalized (lowercased) form so
-  // custom layout-section keys match the backend's normalized heading text.
-  return SECTION_ALIASES[norm] ?? norm;
+  return input.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 // Single source of truth for the version clients see in `initialize` — read
@@ -79,8 +35,10 @@ function normalizeSection(input: string): string {
 const PACKAGE_VERSION: string = createRequire(import.meta.url)('../package.json').version;
 
 const SECTION_DESCRIPTION =
-  'Section name. Canonical: description, poc, impact, remediation, references. ' +
-  'Aliases accepted: summary, recommendations, mitigation, fix, steps to reproduce, etc.';
+  'Section name. Standard keys: description, poc, impact, remediation, references ' +
+  '— they work whatever the heading is called or its language. Custom sections ' +
+  'use the key listed by konsulto_get_finding (`sections`) or ' +
+  'konsulto_get_finding_format. Aliases (summary, recommendations, fix…) are accepted.';
 
 // Finding statuses are tenant-customizable (rename/reorder/archive/add). The
 // agent must use a real status KEY from this tenant's catalog — call
@@ -436,6 +394,7 @@ export function buildServer(opts: {
       try {
         const finding = (await client.get<any>(`/findings/${findingId}`)) as any;
         const bodyMarkdown = renderBodyMarkdownSafe(finding?.body?.blocks);
+        const sections = await fetchSections(client, findingId);
         return ok({
           finding: {
             id: String(finding._id ?? finding.id),
@@ -451,6 +410,10 @@ export function buildServer(opts: {
             updatedAt: finding.updatedAt,
           },
           bodyMarkdown,
+          // Keys to address each section with in the section tools.
+          ...(sections.length
+            ? { sections: sections.map((x) => ({ key: x.key, title: x.title })) }
+            : {}),
           webUrl: client.webUrl(
             `/audits/${finding.auditId}/findings/${finding._id ?? finding.id}`,
           ),
@@ -482,16 +445,26 @@ export function buildServer(opts: {
             `Finding ${findingId} has no body content to read.`,
           );
         }
-        const sectionMarkdown = extractSectionMarkdown(body, canonical);
-        if (sectionMarkdown === null) {
+        const sections = await fetchSections(client, findingId);
+        const hit = findSection(sections, canonical);
+        if (!sections.length && body.content.some((n: any) => n?.type === 'heading')) {
           throw new ToolError(
-            `No "${canonical}" section found in this finding. ` +
-              `Use konsulto_get_finding to see the full body and which sections it has.`,
+            'Could not resolve this finding\'s sections — the Konsulto backend ' +
+              'does not support section lookup yet. Use konsulto_get_finding to ' +
+              'read the whole body instead.',
           );
         }
+        if (!hit) {
+          throw new ToolError(
+            `No "${section}" section in this finding. Its sections are: ` +
+              `${sections.map((s) => `${s.key} ("${s.title}")`).join(', ') || 'none'}.`,
+          );
+        }
+        const sectionMarkdown = sliceSectionMarkdown(body, hit.index);
         return ok({
           findingId,
-          section: canonical,
+          section: hit.key,
+          title: hit.title,
           markdown: sectionMarkdown,
           webUrl: client.webUrl(
             `/audits/${finding.auditId}/findings/${finding._id ?? finding.id}`,
@@ -554,7 +527,8 @@ export function buildServer(opts: {
         .describe(
           'Per-section GFM Markdown. Keys: description, poc, impact, ' +
             'remediation, references (aliases like "recommendation" accepted), ' +
-            'plus any custom section from get_finding_format. Each value is ' +
+            'plus any custom section key from get_finding_format (use its keys ' +
+            'exactly — an unknown key is appended as an extra section). Each value is ' +
             'markdown WITHOUT its own heading. This is the preferred input. ' +
             'Place images inline with ![caption](evidence:<evidenceId>).',
         ),
@@ -1475,6 +1449,18 @@ function composeOutcome(compose: any): Record<string, unknown> {
         'end of a section — tell the user, or reorder with konsulto_replace_section.',
     );
   }
+  if (compose.unmatchedSections?.length) {
+    out.unmatchedSections = compose.unmatchedSections;
+    out.validSections = compose.validSections ?? [];
+    notes.push(
+      'PROBLEM: these section keys match no section of this audit\'s layout, so their ' +
+        'content was appended as EXTRA sections at the end and the layout\'s own ' +
+        'sections may be empty. Fix it now: move the content into the right section ' +
+        'with konsulto_replace_section using a key from validSections, or delete the ' +
+        'finding (konsulto_delete_finding) and compose again with valid keys. Always ' +
+        'take keys from konsulto_get_finding_format.',
+    );
+  }
   if (compose.unfilledPlaceholders?.length) {
     out.unfilledPlaceholders = compose.unfilledPlaceholders;
     notes.push('Some image placeholders are still unfilled — ask the user for those screenshots.');
@@ -1518,28 +1504,29 @@ function renderBodyMarkdownSafe(body: unknown): string {
   }
 }
 
-// Extract the markdown for a single section of a finding's body. Walks
-// the top-level content array, finds a heading whose lowercased text
-// matches the requested canonical section (using the same alias logic as
-// the backend's section-taxonomy.ts), and slices nodes from the heading
-// to the next heading. Returns the markdown, or null when no matching
-// heading exists in the doc.
-function extractSectionMarkdown(body: any, sectionKey: string): string | null {
-  if (!body?.content || !Array.isArray(body.content)) return null;
+type FindingSection = { key: string; title: string; index: number };
 
-  const findHeading = (): number => {
-    for (let i = 0; i < body.content.length; i++) {
-      const node = body.content[i];
-      if (node?.type !== 'heading') continue;
-      const text = String(node?.content?.[0]?.text ?? '').toLowerCase().trim();
-      if (sectionMatches(text, sectionKey)) return i;
-    }
-    return -1;
-  };
+// The finding's sections with the key each one answers to — resolved by the
+// backend so every client agrees. Empty on a backend that predates the route.
+async function fetchSections(client: ApiClient, findingId: string): Promise<FindingSection[]> {
+  try {
+    const res = (await client.get<any>(`/findings/${findingId}/sections`)) as any;
+    return Array.isArray(res?.sections) ? res.sections : [];
+  } catch {
+    return [];
+  }
+}
 
-  const headingIdx = findHeading();
-  if (headingIdx < 0) return null;
+function findSection(sections: FindingSection[], name: string): FindingSection | undefined {
+  return (
+    sections.find((s) => s.key === name) ??
+    sections.find((s) => s.title.toLowerCase().replace(/\s+/g, ' ').trim() === name)
+  );
+}
 
+// Markdown of the section whose heading sits at `headingIdx` — the heading
+// and everything up to the next heading.
+function sliceSectionMarkdown(body: any, headingIdx: number): string {
   let endIdx = body.content.length;
   for (let i = headingIdx + 1; i < body.content.length; i++) {
     if (body.content[i]?.type === 'heading') {
@@ -1547,52 +1534,12 @@ function extractSectionMarkdown(body: any, sectionKey: string): string | null {
       break;
     }
   }
-
-  const slice = body.content.slice(headingIdx, endIdx);
   try {
-    return toMarkdown(withReadableImages({ type: 'doc', content: slice }));
+    return toMarkdown(
+      withReadableImages({ type: 'doc', content: body.content.slice(headingIdx, endIdx) }),
+    );
   } catch {
     return '';
-  }
-}
-
-// Mirrors the backend's headingMatchesSection in section-taxonomy.ts.
-// Inlined here to keep the MCP free of cross-repo imports.
-function sectionMatches(headingText: string, sectionKey: string): boolean {
-  const norm = headingText.toLowerCase().trim();
-  const exact = SECTION_ALIASES[norm];
-  if (exact === sectionKey) return true;
-  // Custom sections are addressed by their heading text.
-  if (norm === sectionKey.toLowerCase().trim()) return true;
-
-  switch (sectionKey) {
-    case 'poc':
-      return (
-        norm.includes('reproduce') ||
-        norm.includes('proof of concept') ||
-        norm.includes('poc') ||
-        norm.includes('steps')
-      );
-    case 'description':
-      return norm.includes('description') || norm.includes('summary');
-    case 'impact':
-      return norm.includes('impact');
-    case 'remediation':
-      return (
-        norm.includes('remediation') ||
-        norm.includes('recommendation') ||
-        norm.includes('mitigation') ||
-        norm.includes('solution') ||
-        norm.includes('fix')
-      );
-    case 'references':
-      return (
-        norm.includes('reference') ||
-        norm.includes('link') ||
-        norm.includes('source')
-      );
-    default:
-      return false;
   }
 }
 
