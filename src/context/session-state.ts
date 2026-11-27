@@ -31,7 +31,16 @@ export class SessionState {
   // an explicit override nor an active audit is set. The thrown message
   // is agent-actionable.
   resolveAuditId(override?: string): string {
-    if (override && override.trim()) return override.trim();
+    if (override && override.trim()) {
+      const id = override.trim();
+      if (!/^[0-9a-f]{24}$/i.test(id)) {
+        throw new Error(
+          `"${id.slice(0, 60)}" is not an audit ID (24 hex characters). To pick an ` +
+            'audit by name, call konsulto_set_active_audit({audit: "<name>"}) first.',
+        );
+      }
+      return id;
+    }
     if (this.activeAudit) return this.activeAudit.id;
     throw new Error(
       'No active audit. Either pass an explicit "audit" argument, ' +

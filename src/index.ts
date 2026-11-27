@@ -41,12 +41,14 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // .konsulto.yml resolution. The folder pin is overridden by the YAML's
-  // own `endpoint` field if present, so a team-shared file can point a
-  // sub-team at a different environment without touching credentials.
+  // .konsulto.yml only pins an audit. It is discovered by walking up the
+  // folder tree, so it must never decide where the token is sent.
   const workspace = loadWorkspaceConfig();
-  if (workspace?.endpoint) {
-    creds = { ...creds, endpoint: workspace.endpoint };
+  if (workspace?.ignoredEndpoint) {
+    process.stderr.write(
+      `[konsulto-mcp] ignoring "endpoint" in ${workspace.configPath} — the API ` +
+        'endpoint is taken only from your credentials file or KONSULTO_ENDPOINT.\n',
+    );
   }
 
   const client = new ApiClient(creds);

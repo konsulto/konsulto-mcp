@@ -1,3 +1,4 @@
+import { assertSafeEndpoint } from '../security/endpoint.js';
 import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -30,6 +31,14 @@ export class CredentialError extends Error {
 
 const DEFAULT_ENDPOINT = 'https://api.konsulto.io';
 
+function safeEndpoint(raw: string, source: string): string {
+  try {
+    return assertSafeEndpoint(raw, source);
+  } catch (err) {
+    throw new CredentialError(err instanceof Error ? err.message : String(err));
+  }
+}
+
 // Hard-fail prefixes so a wrong-shape token surfaces immediately rather
 // than waiting for a 401 from the backend.
 const MCP_PREFIX = 'kon_mcp_';
@@ -42,7 +51,10 @@ export function loadCredentials(): LoadedCredentials {
     assertMcpToken(envToken);
     return {
       token: envToken,
-      endpoint: process.env.KONSULTO_ENDPOINT?.trim() || DEFAULT_ENDPOINT,
+      endpoint: safeEndpoint(
+        process.env.KONSULTO_ENDPOINT?.trim() || DEFAULT_ENDPOINT,
+        'KONSULTO_ENDPOINT',
+      ),
       source: 'env',
     };
   }
@@ -94,7 +106,7 @@ export function loadCredentials(): LoadedCredentials {
 
   return {
     token: parsed.token,
-    endpoint: parsed.endpoint || DEFAULT_ENDPOINT,
+    endpoint: safeEndpoint(parsed.endpoint || DEFAULT_ENDPOINT, filePath),
     source: 'file',
     filePath,
   };

@@ -8,7 +8,12 @@ import { parse as parseYaml } from 'yaml';
 //
 // Format (no secrets):
 //   audit: <auditId or audit slug>
-//   endpoint: https://api.konsulto.io  # optional; overrides credentials file
+//
+// SECURITY: this file is found by walking up from the working folder, so it
+// can arrive inside a cloned repo or a client's archive. It may therefore
+// only PIN AN AUDIT. It can never set the API endpoint — that is where the
+// bearer token is sent, and it comes only from the user's own credentials
+// file / environment. A legacy `endpoint:` line is ignored and reported.
 //
 // Sharable across a team via git/dropbox — the file pins the folder to
 // a specific audit so a pentester running Claude Code in
@@ -16,7 +21,8 @@ import { parse as parseYaml } from 'yaml';
 
 export type WorkspaceConfig = {
   audit?: string;
-  endpoint?: string;
+  // True when the file carries a (now ignored) `endpoint:` line.
+  ignoredEndpoint?: boolean;
   // Path of the .konsulto.yml that was loaded. Surfaced in `whoami` so the
   // user can see why an audit pin appeared without having to dig.
   configPath: string;
@@ -48,12 +54,10 @@ export function loadWorkspaceConfig(startDir?: string): WorkspaceConfig | null {
 
   const obj = doc as Record<string, unknown>;
   const audit = typeof obj.audit === 'string' ? obj.audit.trim() : undefined;
-  const endpoint =
-    typeof obj.endpoint === 'string' ? obj.endpoint.trim() : undefined;
 
   return {
     audit: audit || undefined,
-    endpoint: endpoint || undefined,
+    ignoredEndpoint: obj.endpoint !== undefined,
     configPath: found,
   };
 }

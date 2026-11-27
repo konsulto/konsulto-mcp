@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { assertSafeEndpoint } from './security/endpoint.js';
 import { chmodSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -66,7 +67,7 @@ function printHelp(): void {
       'Default (no args): runs the stdio MCP server (spawned by Claude Code).',
       '',
       'Helper subcommands:',
-      '  npx @konsulto/mcp login <token> [--endpoint <url>]',
+      '  npx @konsulto/mcp login [--endpoint <url>]   (prompts for the token)',
       '                             Save your MCP token to ~/.konsulto/credentials',
       '  npx @konsulto/mcp init     Pin the current folder to a Konsulto audit',
       '  npx @konsulto/mcp whoami   Show identity, permissions, active audit',
@@ -86,6 +87,42 @@ const MCP_PREFIX = 'kon_mcp_';
 const TENANT_PREFIX = 'kon_live_';
 const DEFAULT_ENDPOINT = 'https://api.konsulto.io';
 
+// Read the token without echoing it. Piped stdin is read as-is.
+async function readTokenInteractively(): Promise<string> {
+  const stdin = process.stdin;
+  if (!stdin.isTTY) {
+    let data = '';
+    for await (const chunk of stdin) data += chunk;
+    return data.trim();
+  }
+  process.stdout.write('Paste your Konsulto MCP token (input hidden): ');
+  return new Promise<string>((resolve) => {
+    let buf = '';
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding('utf8');
+    const done = (value: string) => {
+      stdin.setRawMode(false);
+      stdin.pause();
+      stdin.removeListener('data', onData);
+      process.stdout.write('\n');
+      resolve(value);
+    };
+    const onData = (chunk: string) => {
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n') return done(buf);
+        if (ch === '\u0003') {
+          done('');
+          process.exit(130);
+        }
+        if (ch === '\u007f' || ch === '\b') buf = buf.slice(0, -1);
+        else if (ch >= ' ') buf += ch;
+      }
+    };
+    stdin.on('data', onData);
+  });
+}
+
 async function runLogin(args: string[]): Promise<void> {
   let token: string | undefined;
   let endpoint: string | undefined;
@@ -104,12 +141,26 @@ async function runLogin(args: string[]): Promise<void> {
     }
   }
 
+  // No token on the command line → read it from a hidden prompt (or stdin
+  // when piped), which keeps it out of shell history and the process list.
+  if (!token || token === '-') token = await readTokenInteractively();
   token = token?.trim();
   if (!token) {
     console.error(
-      'Usage: npx @konsulto/mcp login <kon_mcp_token> [--endpoint <url>] [--force]',
+      'Usage: npx @konsulto/mcp login [--endpoint <url>] [--force]\n' +
+        '  (paste the token when prompted, or pipe it on stdin)',
     );
     process.exit(2);
+  }
+
+  // The token is sent to this address — https only (http for localhost).
+  if (endpoint?.trim()) {
+    try {
+      endpoint = assertSafeEndpoint(endpoint, '--endpoint');
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exit(1);
+    }
   }
 
   // Same guardrails as token-loader's assertMcpToken, surfaced before we
@@ -255,8 +306,10 @@ async function runWhoami(): Promise<void> {
   }
 
   const workspace = loadWorkspaceConfig();
-  if (workspace?.endpoint) {
-    creds = { ...creds, endpoint: workspace.endpoint };
+  if (workspace?.ignoredEndpoint) {
+    console.log(
+      `Note:        "endpoint" in ${workspace.configPath} is ignored (endpoint comes from your credentials).`,
+    );
   }
   const client = new ApiClient(creds);
 

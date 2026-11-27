@@ -68,7 +68,7 @@ Run `npx @konsulto/mcp init` inside an engagement folder to pin it to one audit:
 
 When Claude Code launches in that folder (or any subfolder), the MCP auto-pins the audit. No more thinking about audit IDs.
 
-The file is sharable with your team — it contains an audit ID and optional endpoint, **no secrets**.
+The file is sharable with your team — it contains only an audit ID, **no secrets**. It cannot change the API endpoint: that comes only from your credentials file or `KONSULTO_ENDPOINT`, so a `.konsulto.yml` inside a cloned repo or a client's folder can never redirect your token.
 
 ## Workflow patterns
 
@@ -146,7 +146,7 @@ The same `npx @konsulto/mcp` command runs as the stdio MCP server when
 called with no arguments (what Claude Code does), and as an interactive
 helper when called with a subcommand:
 
-- `npx @konsulto/mcp login <token>` — save your token to `~/.konsulto/credentials` (`--endpoint <url>`, `--force`)
+- `npx @konsulto/mcp login` — save your token to `~/.konsulto/credentials` (`--endpoint <url>`, `--force`). Prompts for the token with hidden input (or reads it from stdin), which keeps it out of shell history; `login <token>` still works. Endpoints must be `https://` (`http://` only for localhost).
 - `npx @konsulto/mcp init` — write `.konsulto.yml` for the current folder
 - `npx @konsulto/mcp whoami` — verify token, show identity + permissions
 - `npx @konsulto/mcp doctor` — sanity-check credentials, token, reachability, and configuration

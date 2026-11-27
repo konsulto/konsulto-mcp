@@ -10,6 +10,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Requires the backend release that ships inline evidence anchors; against an
 older backend the new options are ignored and behaviour is unchanged.
 
+### Security
+
+- **`.konsulto.yml` can no longer set the API endpoint.** The file is found by
+  walking up the folder tree, so one inside a cloned repo or a client's
+  archive could redirect every request — and the bearer token — to another
+  server. It now only pins an audit; an `endpoint:` line is ignored and
+  reported. **Breaking** if you relied on it: put the endpoint in your
+  credentials (`login --endpoint`) or `KONSULTO_ENDPOINT`.
+- **Endpoints must be `https://`** (`http://` only for localhost), from every
+  source. Redirects are never followed.
+- **`konsulto_attach_evidence` vets `filePath`:** regular files only, 50 MB
+  cap, and no hidden files/folders, credential folders (`.ssh`, `.aws`,
+  `.konsulto`…) or key/credential files — including through symlinks.
+- **Every id is validated** as a 24-hex ObjectId, and the HTTP client refuses
+  paths with `..`, a query or a fragment, so a crafted id cannot reach another
+  API route.
+- **`login` can read the token from a hidden prompt or stdin** instead of the
+  command line.
+- Dependencies updated (axios, follow-redirects, MCP SDK).
+
 ### Added
 
 - **Inline image anchors.** Place a screenshot exactly where it belongs by

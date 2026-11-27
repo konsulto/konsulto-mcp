@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { toMarkdown } from 'tiptap-converter';
 import { withReadableImages } from './render/body-images.js';
+import { vetEvidencePath } from './security/evidence-path.js';
 import { ApiClient } from './auth/api-client.js';
 import { SessionState } from './context/session-state.js';
 import { loadWorkspaceConfig, WorkspaceConfig } from './context/workspace-config.js';
@@ -15,6 +16,10 @@ import {
   formatAge,
   makeImagePreview,
 } from './capture/local-capture.js';
+
+// Every id ends up in a URL path, so each must be a plain 24-hex ObjectId.
+const objectId = (what: string) =>
+  z.string().regex(/^[0-9a-f]{24}$/i, `${what} id must be 24 hex characters`);
 
 // How to put an image where it belongs — shared by the write tools.
 const IMAGE_ANCHOR_HELP =
@@ -388,7 +393,7 @@ export function buildServer(opts: {
       'review, explain, or summarize a specific finding. The body markdown ' +
       'is alongside the structured fields (severity, status, taxonomy, etc.).',
     {
-      findingId: z.string(),
+      findingId: objectId('finding'),
     },
     async ({ findingId }) => {
       try {
@@ -432,7 +437,7 @@ export function buildServer(opts: {
       'cares about one section. Section name accepts aliases (recommendations, ' +
       'mitigation, summary, etc.) — they map to canonical names server-side.',
     {
-      findingId: z.string(),
+      findingId: objectId('finding'),
       section: z.string().describe(SECTION_DESCRIPTION),
     },
     async ({ findingId, section }) => {
@@ -547,7 +552,7 @@ export function buildServer(opts: {
       evidence: z
         .array(
           z.object({
-            evidenceId: z.string(),
+            evidenceId: objectId('evidence'),
             caption: z.string().optional(),
             section: z
               .enum(['auto', 'description', 'poc', 'impact', 'remediation', 'references'])
@@ -712,7 +717,7 @@ export function buildServer(opts: {
       'prose body (use konsulto_append_to_section / konsulto_replace_section ' +
       'for that). NOT for evidence (use konsulto_add_evidence_to_finding).',
     {
-      findingId: z.string(),
+      findingId: objectId('finding'),
       patch: z
         .object({
           title: z.string().optional(),
@@ -929,8 +934,10 @@ export function buildServer(opts: {
         let mimeType: string;
         let captured: Awaited<ReturnType<typeof captureClipboardImage>> | null = null;
         if (filePath) {
-          bytes = await readFile(filePath);
-          resolvedName = filename ?? basename(filePath);
+          // Never read an arbitrary path: no secrets, no devices, size-capped.
+          const vetted = await vetEvidencePath(filePath);
+          bytes = await readFile(vetted.path);
+          resolvedName = filename ?? basename(vetted.path);
           mimeType = guessMimeFromName(resolvedName);
         } else if (content !== undefined) {
           bytes = Buffer.from(content, 'utf8');
@@ -1067,8 +1074,8 @@ export function buildServer(opts: {
       '(konsulto_get_finding) to pick the spot. The result says where the ' +
       'image landed.',
     {
-      findingId: z.string(),
-      evidenceId: z.string().describe('Returned by konsulto_attach_evidence.'),
+      findingId: objectId('finding'),
+      evidenceId: objectId('evidence').describe('Returned by konsulto_attach_evidence.'),
       caption: z.string().optional(),
       section: z
         .string()
@@ -1130,7 +1137,7 @@ export function buildServer(opts: {
       'converts it to the finding\'s rich-text format. ' +
       IMAGE_ANCHOR_HELP,
     {
-      findingId: z.string(),
+      findingId: objectId('finding'),
       section: z.string().describe(SECTION_DESCRIPTION),
       content: z.string().min(1).describe('Markdown to append.'),
     },
@@ -1168,7 +1175,7 @@ export function buildServer(opts: {
       'would lose an existing image is refused unless dropImages is true. ' +
       IMAGE_ANCHOR_HELP,
     {
-      findingId: z.string(),
+      findingId: objectId('finding'),
       section: z.string().describe(SECTION_DESCRIPTION),
       content: z.string().describe('Markdown that replaces the section\'s current prose.'),
       dropImages: z
@@ -1326,7 +1333,7 @@ export function buildServer(opts: {
       'when the user says "this finding affects acme.com:443" — the tool ' +
       'figures out whether to reuse an existing asset or make a new one.',
     {
-      findingId: z.string(),
+      findingId: objectId('finding'),
       assetHint: z
         .string()
         .describe('Asset name or identifier (hostname, URL, IP, etc.). Used for match-or-create.'),

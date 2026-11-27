@@ -19,6 +19,22 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const RATE_LIMIT_BACKOFF_MIN_MS = 500;
 const RATE_LIMIT_BACKOFF_MAX_MS = 5_000;
 
+// Paths are built from tool arguments chosen by an LLM. Refuse anything that
+// could leave the route a tool intends ("../", encoded dots, a query
+// or fragment smuggled into an id) — queries go through `config.params`.
+function safePath(path: string): string {
+  if (
+    !path.startsWith('/') ||
+    path.startsWith('//') ||
+    /[?#\\\u0000-\u001f]/.test(path) ||
+    // "%2e%2e" is treated as ".." by URL parsers.
+    path.split('/').some((seg) => /^\.{1,2}$/.test(seg.replace(/%2e/gi, '.')))
+  ) {
+    throw new ToolError(`Refusing to call an unsafe API path: ${JSON.stringify(path.slice(0, 120))}`);
+  }
+  return path;
+}
+
 export class ApiClient {
   private readonly axios: AxiosInstance;
   private readonly endpoint: string;
@@ -28,6 +44,9 @@ export class ApiClient {
     this.axios = axios.create({
       baseURL: this.endpoint,
       timeout: REQUEST_TIMEOUT_MS,
+      // Never follow redirects: the bearer token must only ever reach the
+      // configured endpoint, not wherever a response points.
+      maxRedirects: 0,
       headers: {
         Authorization: `Bearer ${creds.token}`,
         'User-Agent': `konsulto-mcp/${getPkgVersion()} node/${process.versions.node}`,
@@ -40,7 +59,7 @@ export class ApiClient {
   // tool handlers can `try { client.get(…) } catch (err) { return errResult(err) }`
   // without checking shape.
   async get<T = unknown>(path: string, config?: AxiosRequestConfig): Promise<T> {
-    return this.request<T>({ ...config, method: 'GET', url: path });
+    return this.request<T>({ ...config, method: 'GET', url: safePath(path) });
   }
 
   async post<T = unknown>(
@@ -48,7 +67,7 @@ export class ApiClient {
     body?: unknown,
     config?: AxiosRequestConfig,
   ): Promise<T> {
-    return this.request<T>({ ...config, method: 'POST', url: path, data: body });
+    return this.request<T>({ ...config, method: 'POST', url: safePath(path), data: body });
   }
 
   async put<T = unknown>(
@@ -56,7 +75,7 @@ export class ApiClient {
     body?: unknown,
     config?: AxiosRequestConfig,
   ): Promise<T> {
-    return this.request<T>({ ...config, method: 'PUT', url: path, data: body });
+    return this.request<T>({ ...config, method: 'PUT', url: safePath(path), data: body });
   }
 
   async patch<T = unknown>(
@@ -64,11 +83,11 @@ export class ApiClient {
     body?: unknown,
     config?: AxiosRequestConfig,
   ): Promise<T> {
-    return this.request<T>({ ...config, method: 'PATCH', url: path, data: body });
+    return this.request<T>({ ...config, method: 'PATCH', url: safePath(path), data: body });
   }
 
   async delete<T = unknown>(path: string, config?: AxiosRequestConfig): Promise<T> {
-    return this.request<T>({ ...config, method: 'DELETE', url: path });
+    return this.request<T>({ ...config, method: 'DELETE', url: safePath(path) });
   }
 
   // Build a deep-link URL from a relative client-side path. e.g.
