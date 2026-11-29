@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-29
+
 ### Added
 
 - **`konsulto_prepare_finding` — a finding from a folder of raw material.**
@@ -332,7 +334,8 @@ Initial release.
   is detectable.
 - Default token expiry: 90 days. Maximum 365.
 
-[Unreleased]: https://github.com/konsulto/konsulto-mcp/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/konsulto/konsulto-mcp/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.8.0
 [0.7.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.7.0
 [0.6.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.6.0
 [0.5.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.5.0
