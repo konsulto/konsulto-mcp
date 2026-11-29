@@ -6,6 +6,9 @@ import { basename } from 'node:path';
 import { toMarkdown } from 'tiptap-converter';
 import { withReadableImages } from './render/body-images.js';
 import { vetEvidencePath } from './security/evidence-path.js';
+import { guessMimeFromName, uploadEvidence } from './evidence/upload.js';
+import { registerPrepareFinding } from './tools/prepare-finding.js';
+import { errResult, ok } from './tools/result.js';
 import { ApiClient } from './auth/api-client.js';
 import { SessionState } from './context/session-state.js';
 import { loadWorkspaceConfig, WorkspaceConfig } from './context/workspace-config.js';
@@ -957,59 +960,11 @@ export function buildServer(opts: {
           mimeType = guessMimeFromName(resolvedName);
         }
 
-        // 1) Get presigned URL.
-        // `purpose` is an API enum — must be 'evidence.attachment' or
-        // 'editor.derived', NOT the `kind` render hint. This tool is the
-        // user-facing "attach a file to a finding" flow, so it always creates
-        // an evidence attachment. Hardcoded (not a tool param) on purpose:
-        // editor.derived is for AI-editor artifacts, a flow the MCP doesn't
-        // expose. `kind` stays a separate rendering hint (filename + echo).
-        const presign = (await client.post<any>('/attachments/presign-upload', {
+        const evidenceId = await uploadEvidence(client, auditId, {
+          bytes,
           filename: resolvedName,
           mimeType,
-          size: bytes.byteLength,
-          auditId,
-          purpose: 'evidence.attachment',
-        })) as any;
-
-        // 2) PUT to S3
-        if (!presign?.uploadUrl) {
-          throw new ToolError('Backend did not return a presigned uploadUrl');
-        }
-        const { default: axios } = await import('axios');
-        await axios.put(presign.uploadUrl, bytes, {
-          headers: { 'Content-Type': mimeType, ...(presign.requiredHeaders ?? {}) },
-          maxContentLength: Infinity,
-          maxBodyLength: Infinity,
         });
-
-        // 3) Register the upload — the backend's presign-upload endpoint
-        // creates BOTH an Attachment (raw file metadata) and an
-        // EvidenceItem (audit/tenant-scoped wrapper) and returns:
-        //   { uploadUrl, requiredHeaders, key, bucket,
-        //     attachment: <attachmentId>, evidenceItemId: <wrapperId> }
-        //
-        // We surface evidenceItemId as the canonical evidenceId because:
-        //   - It's tenant- and audit-scoped (the attachment alone isn't).
-        //   - It's what the backend's add-evidence-to-finding /
-        //     compose-finding flows look up to validate ownership.
-        //   - It's the right thing for activity-feed references.
-        //
-        // The legacy attachmentId/evidenceId/id fields stay as fallbacks
-        // so older backends or alternative wirings don't break, but the
-        // primary read is evidenceItemId.
-        const evidenceId =
-          presign.evidenceItemId ??
-          presign.attachmentId ??
-          presign.evidenceId ??
-          presign.id ??
-          null;
-        if (!evidenceId) {
-          throw new ToolError(
-            'Upload succeeded but the backend did not return an evidence ID. ' +
-              'Expected `evidenceItemId` in the presign-upload response.',
-          );
-        }
 
         const payload: Record<string, unknown> = {
           evidenceId,
@@ -1412,6 +1367,8 @@ export function buildServer(opts: {
     },
   );
 
+  registerPrepareFinding(server, { client, state });
+
   return server;
 }
 
@@ -1422,23 +1379,6 @@ export function buildServer(opts: {
 // Success result. JSON-stringify the payload as the text content because
 // MCP tool results are flat content arrays — the LLM parses the JSON
 // string back into structure on its side. Keep keys stable.
-function ok(payload: unknown) {
-  return {
-    content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }],
-  };
-}
-
-// Error result. Surface the actionable message, NOT a stack trace. We mark
-// isError so MCP-aware clients can distinguish; the LLM still sees the
-// text in any case.
-function errResult(err: unknown) {
-  const message = err instanceof Error ? err.message : String(err);
-  return {
-    isError: true,
-    content: [{ type: 'text' as const, text: `Error: ${message}` }],
-  };
-}
-
 // What compose did with language + images, trimmed to what an agent acts on.
 // Absent on older backends — then nothing is added.
 function composeOutcome(compose: any): Record<string, unknown> {
@@ -1550,16 +1490,3 @@ function sliceSectionMarkdown(body: any, headingIdx: number): string {
   }
 }
 
-function guessMimeFromName(name: string): string {
-  const lower = name.toLowerCase();
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-  if (lower.endsWith('.gif')) return 'image/gif';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  if (lower.endsWith('.pdf')) return 'application/pdf';
-  if (lower.endsWith('.json')) return 'application/json';
-  if (lower.endsWith('.md')) return 'text/markdown';
-  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'text/html';
-  if (lower.endsWith('.log') || lower.endsWith('.txt')) return 'text/plain';
-  return 'application/octet-stream';
-}

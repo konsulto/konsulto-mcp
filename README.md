@@ -122,6 +122,7 @@ Every tool is prefixed `konsulto_*` so it doesn't collide with other MCPs (Burp,
 
 | Tool | What it does |
 |---|---|
+| `konsulto_prepare_finding` | Groundwork for writing one finding from a folder (or file list) of raw material: uploads every screenshot, reads notes / request dumps, and returns an image preview + evidenceId per screenshot, the text, the audit's section format and language, and matching templates. The AI then writes the finding with `konsulto_compose_finding`. Does not create a finding. |
 | `konsulto_attach_evidence` | Upload a file path / inline content / base64 — or grab locally with `source: "clipboard"` / `"latest-screenshot"` (macOS + Windows). Local grabs echo the image back for verification before linking. Returns an evidenceId. |
 | `konsulto_add_evidence_to_finding` | Put an evidenceId into an existing finding's body: `placeholder` replaces a `[Insert screenshot of …]` line, `afterText` inserts after a given step, otherwise end of section (`auto` walks poc → description → impact → remediation → end). |
 

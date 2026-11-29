@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`konsulto_prepare_finding` — a finding from a folder of raw material.**
+  Point it at a folder (or a list of files) holding one finding's
+  screenshots, request/response dumps and notes. One call uploads the
+  screenshots, reads the text files, and returns a preview and evidence id
+  per image, the text, the audit's section format and language, and matching
+  templates — so the AI can write the PoC as a story with each image in its
+  place and create the finding with a single `konsulto_compose_finding`.
+  Files are taken in name order (`1-…`, `2-…`, `10-…`); sub-folders, hidden
+  files, credential/key files, binaries and duplicates are skipped and
+  listed. Limits: 24 images, 20 text files. It never creates a finding, and
+  the existing tools work exactly as before.
+
 ## [0.7.0] - 2026-11-27
 
 Requires the backend release that ships inline evidence anchors; against an
