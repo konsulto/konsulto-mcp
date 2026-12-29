@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
+### Added
+
+- **`connect` — one command, no token to copy.** `npx -y @konsulto/mcp@latest
+  connect` opens the web app, you approve, and the token goes straight to
+  `~/.konsulto/credentials`. It then adds the server to Claude Code, Claude
+  Desktop, Cursor and VS Code when they are on the computer; an existing
+  `konsulto` entry is left alone. Needs the backend and web app release that
+  ship the approval page; until then it says so and changes nothing. A server
+  other than Konsulto's own is named before anything opens.
+
+### Changed
+
+- The README asks for the token in a hidden prompt instead of writing it in
+  the command, and adds the server to Claude Code with `claude mcp add`
+  (`~/.claude/mcp.json` is not read by Claude Code).
+
+`login` (with a token, on stdin or in the prompt), `KONSULTO_TOKEN`, existing
+credentials files and existing tool settings work exactly as before.
+
 ## [0.8.0] - 2026-11-29
 
 ### Added
@@ -334,7 +355,8 @@ Initial release.
   is detectable.
 - Default token expiry: 90 days. Maximum 365.
 
-[Unreleased]: https://github.com/konsulto/konsulto-mcp/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/konsulto/konsulto-mcp/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.9.0
 [0.8.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.8.0
 [0.7.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.7.0
 [0.6.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.6.0

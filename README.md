@@ -14,40 +14,50 @@ Acts as the user, with their role permissions, gated by a per-user MCP token. Th
 
 ## Quick start
 
-### 1. Mint an MCP token in the Konsulto web app
-
-Sign in → **Profile → MCP Tokens** → **New MCP token**. Copy the `kon_mcp_…` value once — it isn't shown again. (Tenant admin must have enabled MCP integration first under **Account → API Access**.)
-
-### 2. Save the token locally
-
-One command, same on macOS, Linux, and Windows:
+One command, same on macOS, Linux, and Windows (Node.js 20 or newer):
 
 ```bash
-npx -y @konsulto/mcp@latest login kon_mcp_REPLACE_WITH_YOUR_TOKEN
+npx -y @konsulto/mcp@latest connect
 ```
 
-This writes `~/.konsulto/credentials` (directory `0700`, file `0600`). Add
-`--endpoint https://your-tenant.api.konsulto.io` if you're on a dedicated stack,
-and `--force` to overwrite an existing file.
+The browser opens, you approve, and the token goes straight to this computer: you never see or copy it. The command then adds Konsulto to the AI tools it finds here (Claude Code, Claude Desktop, Cursor, VS Code). A tool that already has a `konsulto` entry is left as it is.
 
-Or use the `KONSULTO_TOKEN` env var if you'd rather not write a file.
+(MCP integration must be on for your firm, and your role needs `mcp:use`.) On a dedicated stack add `--endpoint https://your-tenant-api.konsulto.io` and `--app <the address of your web app>`. `--no-setup` leaves the AI tools alone, and `--no-browser` prints the address instead of opening it. The browser has to be on the same computer.
 
-### 3. Tell Claude Code about the server
+### With a token made by hand
 
-Add to `~/.claude/mcp.json`:
+For a computer with no browser, or a tool `connect` does not know:
 
-```json
-{
-  "mcpServers": {
-    "konsulto": {
-      "command": "npx",
-      "args": ["-y", "@konsulto/mcp@latest"]
-    }
-  }
-}
-```
+1. In the web app, open **Profile → MCP Tokens** and make a token. The `kon_mcp_…` value is shown once.
+2. Save it on the computer. The command asks for the token and does not show it, so it stays out of the terminal's history:
 
-Verify the wiring:
+   ```bash
+   npx -y @konsulto/mcp@latest login
+   ```
+
+   This writes `~/.konsulto/credentials` (directory `0700`, file `0600`). Add `--endpoint <url>` on a dedicated stack, and `--force` to replace an existing file. You can set `KONSULTO_TOKEN` instead if you'd rather not write a file.
+3. Add the server to your tool. For Claude Code:
+
+   ```bash
+   claude mcp add --scope user konsulto -- npx -y @konsulto/mcp@latest
+   ```
+
+   On Windows put `cmd /c` before `npx`. Other tools take this in their MCP settings file:
+
+   ```json
+   {
+     "mcpServers": {
+       "konsulto": {
+         "command": "npx",
+         "args": ["-y", "@konsulto/mcp@latest"]
+       }
+     }
+   }
+   ```
+
+Did you once run `login` with the token written in the command? It is still in the terminal's history. Revoke that token and connect again.
+
+### Check it
 
 ```bash
 npx @konsulto/mcp doctor
@@ -147,6 +157,7 @@ The same `npx @konsulto/mcp` command runs as the stdio MCP server when
 called with no arguments (what Claude Code does), and as an interactive
 helper when called with a subcommand:
 
+- `npx @konsulto/mcp connect` — approve in the browser, then set up the AI tools on this computer
 - `npx @konsulto/mcp login` — save your token to `~/.konsulto/credentials` (`--endpoint <url>`, `--force`). Prompts for the token with hidden input (or reads it from stdin), which keeps it out of shell history; `login <token>` still works. Endpoints must be `https://` (`http://` only for localhost).
 - `npx @konsulto/mcp init` — write `.konsulto.yml` for the current folder
 - `npx @konsulto/mcp whoami` — verify token, show identity + permissions
@@ -158,7 +169,7 @@ Run `npx @konsulto/mcp doctor` first — it prints a one-line fix for the first 
 
 | Symptom | Fix |
 |---|---|
-| `No Konsulto credentials found` | Set `KONSULTO_TOKEN` env or create `~/.konsulto/credentials` (see Quick start). |
+| `No Konsulto credentials found` | Run `npx -y @konsulto/mcp@latest connect` (see Quick start), or set `KONSULTO_TOKEN`. |
 | Token rejected as the wrong type | You used a non-MCP token. Mint one under Profile → MCP Tokens. |
 | Authentication errors on every call | Token revoked or expired — mint a fresh one. |
 | Permission errors after working previously | Your role or tenant settings changed. Ask an admin. |

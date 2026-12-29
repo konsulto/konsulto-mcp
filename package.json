@@ -1,6 +1,6 @@
 {
   "name": "@konsulto/mcp",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Konsulto MCP server — drive the Konsulto cybersecurity audit platform from MCP-capable clients (Claude Code, etc.)",
   "type": "module",
   "main": "dist/index.js",
@@ -28,7 +28,8 @@
     "start": "node dist/index.js",
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test": "npm run build && node --test"
   },
   "engines": {
     "node": ">=20"

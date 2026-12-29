@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 import { assertSafeEndpoint } from './security/endpoint.js';
-import { chmodSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { stringify as stringifyYaml } from 'yaml';
 import { ApiClient } from './auth/api-client.js';
+import { DEFAULT_ENDPOINT, credentialsPath, saveCredentials } from './auth/credentials-file.js';
 import { CredentialError, loadCredentials } from './auth/token-loader.js';
+import { runConnect } from './connect.js';
 import { loadWorkspaceConfig } from './context/workspace-config.js';
 
 // Helper CLI dispatched from the same `mcp` binary as the stdio MCP
 // server. Subcommands:
 //
+//   npx @konsulto/mcp connect  — sign in through the browser + set up AI tools
 //   npx @konsulto/mcp login    — save token to ~/.konsulto/credentials
 //   npx @konsulto/mcp init     — interactive .konsulto.yml writer
 //   npx @konsulto/mcp whoami   — verify token, show identity + permissions
@@ -22,6 +25,7 @@ import { loadWorkspaceConfig } from './context/workspace-config.js';
 // console.log is safe.
 
 export const CLI_SUBCOMMANDS = new Set([
+  'connect',
   'login',
   'init',
   'whoami',
@@ -34,6 +38,9 @@ export const CLI_SUBCOMMANDS = new Set([
 export async function runCli(): Promise<void> {
   const [, , subcommand, ...args] = process.argv;
   switch (subcommand) {
+    case 'connect':
+      await runConnect(args);
+      return;
     case 'login':
       await runLogin(args);
       break;
@@ -67,6 +74,7 @@ function printHelp(): void {
       'Default (no args): runs the stdio MCP server (spawned by Claude Code).',
       '',
       'Helper subcommands:',
+      '  npx @konsulto/mcp connect  Approve in the browser, and set up the AI tools found here',
       '  npx @konsulto/mcp login [--endpoint <url>]   (prompts for the token)',
       '                             Save your MCP token to ~/.konsulto/credentials',
       '  npx @konsulto/mcp init     Pin the current folder to a Konsulto audit',
@@ -85,7 +93,6 @@ function printHelp(): void {
 // rules and 0600/0700 modes that token-loader/doctor expect.
 const MCP_PREFIX = 'kon_mcp_';
 const TENANT_PREFIX = 'kon_live_';
-const DEFAULT_ENDPOINT = 'https://api.konsulto.io';
 
 // Read the token without echoing it. Piped stdin is read as-is.
 async function readTokenInteractively(): Promise<string> {
@@ -180,8 +187,7 @@ async function runLogin(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  const dir = join(homedir(), '.konsulto');
-  const filePath = join(dir, 'credentials');
+  const filePath = credentialsPath();
 
   if (existsSync(filePath) && !force) {
     console.error(
@@ -190,20 +196,9 @@ async function runLogin(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  // Endpoint is written only when overriding the default, keeping the file
-  // minimal for the common shared-API case.
-  const doc: Record<string, string> = { token };
   const resolvedEndpoint = endpoint?.trim();
-  if (resolvedEndpoint && resolvedEndpoint !== DEFAULT_ENDPOINT) {
-    doc.endpoint = resolvedEndpoint;
-  }
-
   try {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(filePath, stringifyYaml(doc), { mode: 0o600 });
-    // writeFileSync's mode is masked by umask and only applies on creation,
-    // so chmod explicitly — this also tightens an overwritten loose-mode file.
-    chmodSync(filePath, 0o600);
+    saveCredentials(filePath, token, resolvedEndpoint);
   } catch (err) {
     console.error(
       `Could not write ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
