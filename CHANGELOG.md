@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-29
+
+### Fixed
+
+- A server certificate that Node.js does not trust (a company network or a local
+  proxy that signs its own) is now named as the cause, with what to do. It used
+  to read as a connection problem.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added
@@ -355,7 +363,8 @@ Initial release.
   is detectable.
 - Default token expiry: 90 days. Maximum 365.
 
-[Unreleased]: https://github.com/konsulto/konsulto-mcp/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/konsulto/konsulto-mcp/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.9.1
 [0.9.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.9.0
 [0.8.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.8.0
 [0.7.0]: https://github.com/konsulto/konsulto-mcp/releases/tag/v0.7.0

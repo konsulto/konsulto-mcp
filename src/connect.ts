@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_ENDPOINT, credentialsPath, saveCredentials } from './auth/credentials-file.js';
+import { certificateProblem } from './security/certificate.js';
 import { assertSafeEndpoint } from './security/endpoint.js';
 import { SERVER, setUpAiTools } from './setup/ai-tools.js';
 
@@ -150,6 +151,9 @@ function askInBrowser(o: { endpoint: string; app: string; browser: boolean; veri
   });
 }
 
+const unreachable = (endpoint: string, err: unknown): ConnectError =>
+  new ConnectError(certificateProblem(err, endpoint) ?? `Could not reach ${endpoint}. Check your connection and run the command again.`);
+
 // A server from before `connect` has no such route: say so now, not after five
 // minutes of waiting for a page that is not there. An empty request is a 400
 // where the route exists.
@@ -157,8 +161,8 @@ async function assertKnowsConnect(endpoint: string): Promise<void> {
   let status: number;
   try {
     ({ status } = await axios.post(`${endpoint}/mcp/connect/token`, {}, { timeout: 30_000, maxRedirects: 0, validateStatus: () => true }));
-  } catch {
-    throw new ConnectError(`Could not reach ${endpoint}. Check your connection and run the command again.`);
+  } catch (err) {
+    throw unreachable(endpoint, err);
   }
   if (status === 429) throw new ConnectError(TOO_MANY);
   if (status === 401 || status === 404)
@@ -176,7 +180,7 @@ async function exchange(endpoint: string, body: { code: string; codeVerifier: st
     if (status === 403) throw new ConnectError(REFUSED.forbidden);
     if (status === 429) throw new ConnectError(TOO_MANY);
     if (status === 401) throw new ConnectError('The approval ran out before it was used. Run the command again.');
-    if (!status) throw new ConnectError(`Could not reach ${endpoint}. Check your connection and run the command again.`);
+    if (!status) throw unreachable(endpoint, err);
   }
   throw new ConnectError('Konsulto did not complete the connection. Run the command again.');
 }
