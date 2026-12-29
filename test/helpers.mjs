@@ -38,14 +38,16 @@ export function run(args, { env, input, onLine } = {}) {
   });
 }
 
-export async function api(handler) {
+export async function api(handler, { knows = true } = {}) {
   const seen = [];
   const server = createServer(async (req, res) => {
     let body = '';
     for await (const c of req) body += c;
     const call = { method: req.method, url: req.url, auth: req.headers.authorization, body: body ? JSON.parse(body) : undefined };
-    seen.push(call);
-    const [status, data] = handler(call) ?? [404, { message: 'Not found' }];
+    // `connect` first asks whether the server knows it, with an empty request.
+    const asking = call.url === '/mcp/connect/token' && !call.body?.code;
+    if (!asking) seen.push(call);
+    const [status, data] = (asking && knows ? [400, {}] : handler(call)) ?? [404, { message: 'Not found' }];
     res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

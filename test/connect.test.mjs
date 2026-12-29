@@ -128,3 +128,16 @@ test('--no-setup touches no tool, and an address that is not https is refused', 
   assert.ok(!existsSync(join(h.dir, '.cursor', 'mcp.json')) && !existsSync(h.log));
   assert.equal((await run(['connect', '--app', 'http://evil.test'], h)).code, 1);
 });
+
+test('a server that does not know connect yet is told at once, and nothing changes', async () => {
+  for (const status of [401, 404]) {
+    const h = home();
+    const server = await api(() => [status, {}], { knows: false });
+    const { code, out, err } = await run(['connect', '--endpoint', server.url, '--app', APP, '--no-browser'], h);
+    server.close();
+    assert.equal(code, 1);
+    assert.match(err, /login/);
+    assert.ok(!out.includes('connect-agent'));
+    assert.ok(!existsSync(credentials(h)));
+  }
+});

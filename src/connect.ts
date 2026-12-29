@@ -64,6 +64,7 @@ async function connect({ endpoint, app, tools, browser }: Options): Promise<void
   const profile = process.env.KONSULTO_PROFILE?.trim();
   const file = credentialsPath(profile);
 
+  await assertKnowsConnect(endpoint);
   const granted = await askInBrowser({ endpoint, app, browser, verifier, state, file });
 
   console.log(`\nConnected${granted.workspace?.name ? ` to ${granted.workspace.name}` : ''}${granted.name ? ` as "${granted.name}"` : ''}.`);
@@ -139,6 +140,20 @@ function askInBrowser(o: { endpoint: string; app: string; browser: boolean; veri
       if (o.browser) openBrowser(page.href);
     });
   });
+}
+
+// A server from before `connect` has no such route: say so now, not after five
+// minutes of waiting for a page that is not there. An empty request is a 400
+// where the route exists.
+async function assertKnowsConnect(endpoint: string): Promise<void> {
+  let status: number;
+  try {
+    ({ status } = await axios.post(`${endpoint}/mcp/connect/token`, {}, { timeout: 30_000, maxRedirects: 0, validateStatus: () => true }));
+  } catch {
+    throw new ConnectError(`Could not reach ${endpoint}. Check your connection and run the command again.`);
+  }
+  if (status === 401 || status === 404)
+    throw new ConnectError('This Konsulto server cannot connect through the browser yet. Nothing was changed.\nMake a token in the web app under Profile → MCP Tokens, then run: npx -y @konsulto/mcp@latest login');
 }
 
 const deviceName = (): string => hostname().replace(/\.(local|lan|home)$/i, '').slice(0, 80) || 'Computer';
