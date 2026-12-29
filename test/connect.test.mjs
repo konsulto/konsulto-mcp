@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { browserCommand } from '../dist/connect.js';
 import { api, home, run, TOKEN } from './helpers.mjs';
 
 const APP = 'https://firm.app.konsulto.io';
@@ -140,4 +141,31 @@ test('a server that does not know connect yet is told at once, and nothing chang
     assert.ok(!out.includes('connect-agent'));
     assert.ok(!existsSync(credentials(h)));
   }
+});
+
+test('names from the server cannot steer the terminal, and another server is named', async () => {
+  const h = home();
+  const server = await api(({ url }) => (url === '/mcp/connect/token' ? [200, { token: TOKEN, name: 'a\u001b[2Jb', workspace: { name: '\u001b]0;x\u0007Firm\r\n\u202eevil' } }] : undefined));
+  const { code, out } = await connect(h, server, (p) => back(p, { code: 'one-time' }));
+  server.close();
+  assert.equal(code, 0);
+  assert.ok(!/[\u001b\u0007\r\u202e]/.test(out));
+  assert.ok(out.includes(`Server: ${server.url}`));
+});
+
+test('the browser is opened by the system, not by a program lying in the folder', () => {
+  const url = 'https://app.konsulto.io/connect-agent?a=1&b=2';
+  const [windows, args] = browserCommand(url, 'win32', { SystemRoot: 'C:\\Windows' });
+  assert.match(windows, /^C:\\Windows.System32.rundll32\.exe$/);
+  assert.equal(args.at(-1), url);
+  assert.equal(browserCommand(url, 'darwin')[0], '/usr/bin/open');
+});
+
+test('too many tries says to wait', async () => {
+  const h = home();
+  const server = await api(() => [429, {}], { knows: false });
+  const { code, err } = await run(['connect', '--endpoint', server.url, '--app', APP, '--no-browser'], h);
+  server.close();
+  assert.equal(code, 1);
+  assert.match(err, /Wait a minute/);
 });

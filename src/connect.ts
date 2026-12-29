@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
+import { join } from 'node:path';
 import { DEFAULT_ENDPOINT, credentialsPath, saveCredentials } from './auth/credentials-file.js';
 import { assertSafeEndpoint } from './security/endpoint.js';
 import { SERVER, setUpAiTools } from './setup/ai-tools.js';
@@ -18,6 +19,8 @@ type Options = { endpoint: string; app: string; tools: boolean; browser: boolean
 type Granted = { token: string; name?: string; expiresAt?: string; workspace?: { name?: string } };
 
 class ConnectError extends Error {}
+
+const TOO_MANY = 'Too many tries from your network. Wait a minute and run the command again.';
 
 const REFUSED: Record<string, string> = {
   access_denied: 'You chose not to connect. Nothing was changed.',
@@ -64,11 +67,16 @@ async function connect({ endpoint, app, tools, browser }: Options): Promise<void
   const profile = process.env.KONSULTO_PROFILE?.trim();
   const file = credentialsPath(profile);
 
+  // Everything the agent reads and writes goes there from now on.
+  if (endpoint !== DEFAULT_ENDPOINT) console.log(`Server: ${endpoint} (not Konsulto's usual address; go on only if your firm gave it to you)\n`);
   await assertKnowsConnect(endpoint);
   const granted = await askInBrowser({ endpoint, app, browser, verifier, state, file });
 
-  console.log(`\nConnected${granted.workspace?.name ? ` to ${granted.workspace.name}` : ''}${granted.name ? ` as "${granted.name}"` : ''}.`);
-  if (granted.expiresAt) console.log(`Works until ${granted.expiresAt.slice(0, 10)}. Then run this command again.`);
+  const firm = plain(granted.workspace?.name);
+  const name = plain(granted.name);
+  const until = plain(granted.expiresAt).slice(0, 10);
+  console.log(`\nConnected${firm ? ` to ${firm}` : ''}${name ? ` as "${name}"` : ''}.`);
+  if (until) console.log(`Works until ${until}. Then run this command again.`);
   if (process.env.KONSULTO_TOKEN) console.log('Note: KONSULTO_TOKEN is set in this terminal, and it is used instead of what was saved now.');
 
   if (!tools) return;
@@ -152,6 +160,7 @@ async function assertKnowsConnect(endpoint: string): Promise<void> {
   } catch {
     throw new ConnectError(`Could not reach ${endpoint}. Check your connection and run the command again.`);
   }
+  if (status === 429) throw new ConnectError(TOO_MANY);
   if (status === 401 || status === 404)
     throw new ConnectError('This Konsulto server cannot connect through the browser yet. Nothing was changed.\nMake a token in the web app under Profile → MCP Tokens, then run: npx -y @konsulto/mcp@latest login');
 }
@@ -165,17 +174,28 @@ async function exchange(endpoint: string, body: { code: string; codeVerifier: st
   } catch (err) {
     const status = axios.isAxiosError(err) ? err.response?.status : undefined;
     if (status === 403) throw new ConnectError(REFUSED.forbidden);
+    if (status === 429) throw new ConnectError(TOO_MANY);
     if (status === 401) throw new ConnectError('The approval ran out before it was used. Run the command again.');
     if (!status) throw new ConnectError(`Could not reach ${endpoint}. Check your connection and run the command again.`);
   }
   throw new ConnectError('Konsulto did not complete the connection. Run the command again.');
 }
 
-// No shell: the address goes as one argument. When nothing opens, it is on the screen.
+// No shell: the address goes as one argument. When nothing opens, it is on the
+// screen. The command is often run in a folder of someone else's files, and
+// Windows looks for a program there first, so it gets its full path.
+export function browserCommand(url: string, platform = process.platform, env = process.env): [string, string[]] {
+  if (platform === 'darwin') return ['/usr/bin/open', [url]];
+  if (platform === 'win32') return [join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'rundll32.exe'), ['url.dll,FileProtocolHandler', url]];
+  return ['xdg-open', [url]];
+}
+
 function openBrowser(url: string): void {
-  const [command, args] =
-    process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]];
-  const child = spawn(command as string, args as string[], { stdio: 'ignore', detached: true });
+  const [command, args] = browserCommand(url);
+  const child = spawn(command, args, { stdio: 'ignore', detached: true, cwd: homedir() });
   child.on('error', () => undefined);
   child.unref();
 }
+
+// Names come from a server: nothing in them may steer the terminal.
+const plain = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').slice(0, 200) : '');

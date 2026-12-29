@@ -81,7 +81,7 @@ function writeWhole(path: string, text: string): void {
   mkdirSync(dirname(target), { recursive: true });
   const temp = `${target}.konsulto-${process.pid}`;
   try {
-    writeFileSync(temp, text, { mode: exists ? statSync(target).mode & 0o777 : 0o600 });
+    writeFileSync(temp, text, { flag: 'wx', mode: exists ? statSync(target).mode & 0o777 : 0o600 });
     renameSync(temp, target);
   } catch (err) {
     rmSync(temp, { force: true });

@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~/.konsulto/credentials`. It then adds the server to Claude Code, Claude
   Desktop, Cursor and VS Code when they are on the computer; an existing
   `konsulto` entry is left alone. Needs the backend and web app release that
-  ship the approval page; until then it says so and changes nothing.
+  ship the approval page; until then it says so and changes nothing. A server
+  other than Konsulto's own is named before anything opens.
 
 ### Changed
 
