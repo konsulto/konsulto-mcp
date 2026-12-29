@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.9.1] - 2026-12-29
+## [0.10.0] - 2026-12-29
+
+### Added
+
+- `konsulto_start_writing`: before an agent writes a section of a finding, it
+  says so. People who have the finding open see where it works, and the section
+  is kept for it until it wrote. A Konsulto that does not know this yet is
+  written to as before.
 
 ### Fixed
 
