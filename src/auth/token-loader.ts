@@ -72,6 +72,8 @@ export function loadCredentials(): LoadedCredentials {
     if (err?.code === 'ENOENT') {
       throw new CredentialError(
         `No Konsulto credentials found.\n` +
+          `  Run: npx -y @konsulto/mcp@latest connect\n` +
+          `  Or, with a token made by hand:\n` +
           `  Set KONSULTO_TOKEN=kon_mcp_… in your environment, OR\n` +
           `  create ${filePath} with:\n` +
           `    token: kon_mcp_YOUR_TOKEN\n` +

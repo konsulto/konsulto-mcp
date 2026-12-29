@@ -10,9 +10,9 @@ import { CLI_SUBCOMMANDS, runCli } from './cli.js';
 // Single-bin entrypoint. Two modes:
 //   1. No args (or unrecognized first arg) → run as stdio MCP server.
 //      Spawned by Claude Code via `npx -y @konsulto/mcp` from
-//      ~/.claude/mcp.json. NEVER use console.log here — stdout is the
+//      its own settings. NEVER use console.log here — stdout is the
 //      MCP transport. Diagnostics go to stderr.
-//   2. First arg in CLI_SUBCOMMANDS (init / whoami / doctor / help) →
+//   2. First arg in CLI_SUBCOMMANDS (connect / login / init / …) →
 //      delegate to runCli(). stdout is the user's terminal in this mode.
 //
 // Single bin (`mcp`) by design: npm 10's npx no longer auto-resolves a
