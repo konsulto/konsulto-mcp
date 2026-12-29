@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { browserCommand } from '../dist/connect.js';
@@ -168,4 +170,20 @@ test('too many tries says to wait', async () => {
   server.close();
   assert.equal(code, 1);
   assert.match(err, /Wait a minute/);
+});
+
+test('a certificate Node does not trust is not called a connection problem', async () => {
+  const h = home();
+  const [key, cert] = ['s.key', 's.crt'].map((f) => join(h.dir, f));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'], { stdio: 'ignore' });
+  const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (_, res) => res.writeHead(404).end('{}'));
+  await new Promise((r) => server.listen(0, r));
+  const args = ['connect', '--endpoint', `https://localhost:${server.address().port}`, '--app', APP, '--no-browser'];
+  const refused = await run(args, h);
+  // With the certificate the message names, it gets as far as the server.
+  const trusted = await run(args, { ...h, env: { ...h.env, NODE_EXTRA_CA_CERTS: cert } });
+  server.close();
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /certificate .*NODE_EXTRA_CA_CERTS/);
+  assert.match(trusted.err, /cannot connect through the browser yet/);
 });

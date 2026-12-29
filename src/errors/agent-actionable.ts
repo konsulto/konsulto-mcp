@@ -7,6 +7,7 @@
 // in the tool result content so Claude Code can read and react.
 
 import { AxiosError } from 'axios';
+import { certificateProblem } from '../security/certificate.js';
 
 export type AgentError = {
   // The user-facing message — what the LLM (and the human reading the
@@ -130,6 +131,8 @@ function mapAxiosError(err: AxiosError, context?: string): AgentError {
       cause: err,
     };
   }
+  const certificate = certificateProblem(err, err.config?.baseURL ?? 'the configured endpoint');
+  if (certificate) return { message: prefix + certificate, cause: err };
   if (err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND') {
     return {
       message:

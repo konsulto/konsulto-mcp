@@ -170,6 +170,7 @@ Run `npx @konsulto/mcp doctor` first — it prints a one-line fix for the first 
 | Symptom | Fix |
 |---|---|
 | `No Konsulto credentials found` | Run `npx -y @konsulto/mcp@latest connect` (see Quick start), or set `KONSULTO_TOKEN`. |
+| `The certificate of … was not accepted` | Your network or a local proxy signs its own certificates. Set `NODE_EXTRA_CA_CERTS` to the path of its root certificate, also in the environment of the AI tool. |
 | Token rejected as the wrong type | You used a non-MCP token. Mint one under Profile → MCP Tokens. |
 | Authentication errors on every call | Token revoked or expired — mint a fresh one. |
 | Permission errors after working previously | Your role or tenant settings changed. Ask an admin. |

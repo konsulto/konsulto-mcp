@@ -12,7 +12,7 @@ import { errResult, ok } from './tools/result.js';
 import { ApiClient } from './auth/api-client.js';
 import { SessionState } from './context/session-state.js';
 import { loadWorkspaceConfig, WorkspaceConfig } from './context/workspace-config.js';
-import { ToolError } from './errors/agent-actionable.js';
+import { ToolError, toAgentError } from './errors/agent-actionable.js';
 import {
   captureClipboardImage,
   captureLatestScreenshot,
@@ -1085,11 +1085,44 @@ export function buildServer(opts: {
   // ---------------------------------------------------------------------------
 
   server.tool(
+    'konsulto_start_writing',
+    'Tell the people in Konsulto which section of an existing finding you are ' +
+      'about to write. Call it BEFORE you compose the new text for ' +
+      'konsulto_append_to_section or konsulto_replace_section: they see where ' +
+      'you work, and that section is kept for you for about a minute and a half. ' +
+      'Writing ends it. Call it again if you need longer. If it is refused, a ' +
+      'person or another agent is writing there: work on another section or tell ' +
+      'the user. If you decide not to write after all, call it with done: true.',
+    {
+      findingId: objectId('finding'),
+      section: z.string().max(200).optional().describe(`${SECTION_DESCRIPTION} Needed unless done is true.`),
+      done: z.boolean().optional().describe('True to give the section back without writing.'),
+    },
+    async ({ findingId, section, done }) => {
+      try {
+        if (done) {
+          await client.delete(`/findings/${findingId}/agent/writing`);
+          return ok({ findingId, held: false });
+        }
+        if (!section?.trim()) throw new ToolError('Say which section you are about to write.');
+        const res = (await client.post<any>(`/findings/${findingId}/agent/writing`, { section: normalizeSection(section) })) as any;
+        return ok({ findingId, held: res?.held === true, ...(res?.held ? { section: res.section, seconds: res.seconds } : {}) });
+      } catch (err) {
+        // A Konsulto that does not know this yet: writing works there as it always did.
+        const { status, message } = toAgentError(err);
+        if (status === 404 && /cannot (post|delete)/i.test(message)) return ok({ findingId, held: false });
+        return errResult(err);
+      }
+    },
+  );
+
+  server.tool(
     'konsulto_append_to_section',
     'Append markdown prose to a named section of a finding. Use this to add ' +
       'a paragraph or two without touching the rest of the finding. Content ' +
       'is markdown — paragraphs, lists, code blocks, links. The backend ' +
       'converts it to the finding\'s rich-text format. ' +
+      'Call konsulto_start_writing before you compose the text. ' +
       IMAGE_ANCHOR_HELP,
     {
       findingId: objectId('finding'),
@@ -1123,7 +1156,8 @@ export function buildServer(opts: {
     'Replace the entire prose under a named section. The previous content ' +
       'is preserved on the audit trail (recoverable). Prefer ' +
       'konsulto_append_to_section unless the user explicitly wants to ' +
-      'rewrite the section. Content is markdown. Use this to REORDER a ' +
+      'rewrite the section. Call konsulto_start_writing before you compose ' +
+      'the text. Content is markdown. Use this to REORDER a ' +
       'section into a story: read it (konsulto_read_section), then send it ' +
       'back with each existing image line ![caption](…) moved to where it ' +
       'belongs — copy the image reference exactly as read. A replace that ' +
