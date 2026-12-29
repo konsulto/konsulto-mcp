@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
+### Added
+
+- `konsulto_record_retest`: record that a finding was checked again after a fix.
+  It takes the result (fixed, partially fixed, not fixed), what was seen and
+  proof, shows a preview, and records the round only after the user agreed. The
+  status follows the result, as on the retest screen of the web app.
+- `konsulto_get_finding` lists the earlier retests of the finding.
+
+### Changed
+
+- `konsulto_update_finding` and `konsulto_bulk_update_status` point to
+  `konsulto_record_retest` for a fix that was checked. They work as before.
+
+### Fixed
+
+- `konsulto_list_scope` returned scope elements without their names. It now gives
+  the name, assets, exclusions and dates of each, up to 100 instead of 10.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added
