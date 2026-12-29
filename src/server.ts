@@ -8,6 +8,7 @@ import { withReadableImages } from './render/body-images.js';
 import { vetEvidencePath } from './security/evidence-path.js';
 import { guessMimeFromName, uploadEvidence } from './evidence/upload.js';
 import { registerPrepareFinding } from './tools/prepare-finding.js';
+import { RETEST_HELP, registerRecordRetest, retestsOf } from './tools/record-retest.js';
 import { errResult, ok } from './tools/result.js';
 import { ApiClient } from './auth/api-client.js';
 import { SessionState } from './context/session-state.js';
@@ -394,7 +395,8 @@ export function buildServer(opts: {
     'Read a single finding by ID, including its body rendered as markdown ' +
       'so the LLM can reason about the prose. Use when the user asks to ' +
       'review, explain, or summarize a specific finding. The body markdown ' +
-      'is alongside the structured fields (severity, status, taxonomy, etc.).',
+      'is alongside the structured fields (severity, status, taxonomy, etc.). ' +
+      '`retests` lists the times it was checked again after a fix, oldest first.',
     {
       findingId: objectId('finding'),
     },
@@ -416,6 +418,7 @@ export function buildServer(opts: {
               : 0,
             createdAt: finding.createdAt,
             updatedAt: finding.updatedAt,
+            retests: retestsOf(finding),
           },
           bodyMarkdown,
           // Keys to address each section with in the section tools.
@@ -718,7 +721,8 @@ export function buildServer(opts: {
     'Update scalar fields on an existing finding. Use this for changing ' +
       'title, severity, likelihood, impactLevel, status, taxonomy, or assets — NOT for editing the ' +
       'prose body (use konsulto_append_to_section / konsulto_replace_section ' +
-      'for that). NOT for evidence (use konsulto_add_evidence_to_finding).',
+      'for that). NOT for evidence (use konsulto_add_evidence_to_finding). ' +
+      RETEST_HELP,
     {
       findingId: objectId('finding'),
       patch: z
@@ -832,9 +836,10 @@ export function buildServer(opts: {
 
   server.tool(
     'konsulto_bulk_update_status',
-    'Change the status of many findings at once. Use for "client confirmed ' +
-      'the fix on all of these" or "all stale findings should be closed". ' +
-      'Set dryRun: true first to preview affected findings before committing.',
+    'Change the status of many findings at once, e.g. "the client accepted ' +
+      'the risk on all of these" or "all stale findings should be closed". ' +
+      'Set dryRun: true first to preview affected findings before committing. ' +
+      RETEST_HELP,
     {
       findingIds: z.array(z.string()).min(1),
       status: z.string().describe(STATUS_KEY_DESCRIPTION),
@@ -1202,7 +1207,8 @@ export function buildServer(opts: {
 
   server.tool(
     'konsulto_list_scope',
-    'List the scope elements for an audit — what\'s authorized to be tested. ' +
+    'List the scope elements for an audit — what\'s authorized to be tested, ' +
+      'with the assets listed in each and what is excluded. ' +
       'Use to confirm targets are in-scope before recording findings against ' +
       'them. Defaults to the active audit.',
     {
@@ -1211,16 +1217,24 @@ export function buildServer(opts: {
     async ({ audit }) => {
       try {
         const auditId = state.resolveAuditId(audit);
-        const scopes = (await client.get<any>(`/audits/${auditId}/scopes`)) as any;
+        const scopes = (await client.get<any>(`/audits/${auditId}/scopes`, {
+          params: { page: '1', limit: '100' },
+        })) as any;
         const items = Array.isArray(scopes) ? scopes : (scopes?.items ?? scopes?.data ?? []);
+        const total = scopes?.pagination?.total ?? items.length;
         return ok({
           auditId,
           scopes: items.map((s: any) => ({
             id: String(s._id ?? s.id),
-            name: s.name,
+            name: s.label ?? s.name,
             description: s.description,
-            type: s.type ?? s.scopeType,
+            assets: s.assets ?? [],
+            exclusions: s.exclusions ?? [],
+            startDate: s.startDate,
+            endDate: s.endDate,
           })),
+          // An agent must not take a cut list for the whole of what is allowed.
+          ...(total > items.length ? { incomplete: `Only ${items.length} of ${total} are listed.` } : {}),
         });
       } catch (err) {
         return errResult(err);
@@ -1402,6 +1416,7 @@ export function buildServer(opts: {
   );
 
   registerPrepareFinding(server, { client, state });
+  registerRecordRetest(server, { client });
 
   return server;
 }
