@@ -13,6 +13,7 @@ import { SessionState } from '../context/session-state.js';
 import { ToolError } from '../errors/agent-actionable.js';
 import { gatherMaterial, MAX_IMAGES } from '../evidence/material.js';
 import { guessMimeFromName, uploadEvidence } from '../evidence/upload.js';
+import { MATRIX_HELP } from './grade.js';
 import { errResult } from './result.js';
 
 type Block =
@@ -31,8 +32,8 @@ const NEXT_STEPS =
   'image once, where it belongs; leave out images that add nothing.\n' +
   '4. If `templates` has a good match, pass its id as templateId and adapt it instead ' +
   'of writing from scratch.\n' +
-  '5. Propose severity (and likelihood/impact if the audit uses them) and tell the ' +
-  'user why — they confirm it.\n' +
+  '5. Judge impactLevel and likelihood, and tell the user why, with the severity they ' +
+  `give — they confirm it. ${MATRIX_HELP}\n` +
   '6. After composing, check the response for unmatchedSections, unfilledPlaceholders ' +
   'and droppedImages, fix any, and give the user the webUrl to review.\n' +
   'Nothing has been created yet: the images are uploaded but not attached to a finding.';

@@ -9,6 +9,7 @@ import { vetEvidencePath } from './security/evidence-path.js';
 import { guessMimeFromName, uploadEvidence } from './evidence/upload.js';
 import { registerPrepareFinding } from './tools/prepare-finding.js';
 import { RETEST_HELP, registerRecordRetest, retestsOf } from './tools/record-retest.js';
+import { MATRIX_HELP, settledGrade } from './tools/grade.js';
 import { errResult, ok } from './tools/result.js';
 import { ApiClient } from './auth/api-client.js';
 import { SessionState } from './context/session-state.js';
@@ -410,6 +411,8 @@ export function buildServer(opts: {
             id: String(finding._id ?? finding.id),
             title: finding.title,
             severity: finding.severity,
+            impactLevel: finding.impactLevel,
+            likelihood: finding.likelihood,
             status: finding.status,
             taxonomy: finding.taxonomy ?? {},
             assets: finding.assets ?? [],
@@ -509,15 +512,15 @@ export function buildServer(opts: {
         .describe('Template to instantiate. Carries default severity, taxonomy.'),
       severity: z
         .enum(['critical', 'high', 'medium', 'low', 'informative'])
-        .optional(),
+        .optional()
+        .describe(`Leave it out. ${MATRIX_HELP} One that disagrees with the two is refused.`),
       likelihood: z
         .enum(['low', 'medium', 'high'])
         .optional()
         .describe(
-          'How likely exploitation is. Shown beside the severity in the editor ' +
-            'and on the report. Pass it together with impactLevel on every ' +
-            'finding, consistent with the severity; if omitted, the template ' +
-            'defaults apply when the template severity is kept, else it stays empty.',
+          'How likely exploitation is. Pass it together with impactLevel on every ' +
+            'finding: the two give the severity. Only with a templateId may both be ' +
+            'left out, to take the template\'s.',
         ),
       impactLevel: z
         .enum(['low', 'medium', 'high'])
@@ -601,6 +604,10 @@ export function buildServer(opts: {
     }) => {
       try {
         const auditId = state.resolveAuditId(audit);
+        const grade = settledGrade({ severity, likelihood, impactLevel });
+        if (!grade.severity && !templateId) {
+          throw new ToolError(`Nothing was written. Pass impactLevel and likelihood. ${MATRIX_HELP}`);
+        }
         // Normalize section keys (recommendation → remediation, etc.) so the
         // LLM can use natural-language section names. Mirrors the backend's
         // alias map; unknown keys fall through for custom layout sections.
@@ -614,9 +621,7 @@ export function buildServer(opts: {
         const body = {
           auditId,
           templateId,
-          severity,
-          likelihood,
-          impactLevel,
+          ...grade,
           language,
           sections: normSections,
           fields: mergedFields,
@@ -629,6 +634,8 @@ export function buildServer(opts: {
             id: String(created._id ?? created.id),
             title: created.title,
             severity: created.severity,
+            impactLevel: created.impactLevel,
+            likelihood: created.likelihood,
             status: created.status,
           },
           ...composeOutcome(created.compose),
@@ -722,6 +729,7 @@ export function buildServer(opts: {
       'title, severity, likelihood, impactLevel, status, taxonomy, or assets — NOT for editing the ' +
       'prose body (use konsulto_append_to_section / konsulto_replace_section ' +
       'for that). NOT for evidence (use konsulto_add_evidence_to_finding). ' +
+      `To change the severity, pass impactLevel and likelihood. ${MATRIX_HELP} ` +
       RETEST_HELP,
     {
       findingId: objectId('finding'),
@@ -741,12 +749,14 @@ export function buildServer(opts: {
     },
     async ({ findingId, patch }) => {
       try {
-        const updated = (await client.put<any>(`/findings/${findingId}`, patch)) as any;
+        const updated = (await client.put<any>(`/findings/${findingId}`, { ...patch, ...settledGrade(patch) })) as any;
         return ok({
           finding: {
             id: String(updated._id ?? updated.id),
             title: updated.title,
             severity: updated.severity,
+            impactLevel: updated.impactLevel,
+            likelihood: updated.likelihood,
             status: updated.status,
           },
           webUrl: client.webUrl(
