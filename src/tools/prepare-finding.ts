@@ -25,7 +25,7 @@ const NEXT_STEPS =
   '1. Look at every image preview below and read the text files. Work out the story: ' +
   'what was done, in what order, what each screenshot proves.\n' +
   '2. Write each section listed in `format.sections`, using its `key`, in the language ' +
-  'in `format.language`.\n' +
+  'in `format.language`. The finding\'s name goes only in `title`, never as a section or a heading.\n' +
   '3. In the PoC, tell it as steps: step text, then its screenshot on its own line as ' +
   '![short caption](evidence:<evidenceId>), then the next step. Put requests, responses ' +
   'and commands from the text files in fenced code blocks between the steps. Use each ' +

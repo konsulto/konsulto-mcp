@@ -499,6 +499,8 @@ export function buildServer(opts: {
       'learn the exact sections + markdown rules for this audit. Do NOT pass ' +
       'Tiptap JSON, and do NOT repeat the section heading inside the markdown ' +
       '(the backend emits it). ' +
+      'The finding\'s name goes only in `title`: Konsulto shows it above the body, ' +
+      'so never write it again as a section, a heading or an opening line. ' +
       IMAGE_ANCHOR_HELP +
       ' If the template starter contains an image placeholder such as ' +
       '"[Insert screenshot of the 200 response]", replace that line with the ' +
@@ -526,7 +528,7 @@ export function buildServer(opts: {
         .enum(['low', 'medium', 'high'])
         .optional()
         .describe('Impact if exploited. Pass together with likelihood.'),
-      title: z.string().optional().describe('Finding title.'),
+      title: z.string().optional().describe('The finding\'s name. Only here, never as a section or a heading in `sections`.'),
       language: z
         .string()
         .optional()

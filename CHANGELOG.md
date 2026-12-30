@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `konsulto_compose_finding` and `konsulto_prepare_finding` tell the agent that
+  the finding's name goes only in `title`. Written again inside the body, it
+  showed twice.
+
 ## [0.12.0] - 2026-12-30
 
 ### Changed
