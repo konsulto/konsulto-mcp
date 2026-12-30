@@ -1,7 +1,7 @@
 {
   "name": "@konsulto/mcp",
-  "version": "0.12.1",
-  "description": "Konsulto MCP server — drive the Konsulto cybersecurity audit platform from MCP-capable clients (Claude Code, etc.)",
+  "version": "0.12.2",
+  "description": "Work on your Konsulto security engagements from Claude Code, Claude Desktop, Cursor, VS Code and any other MCP client",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -19,7 +19,7 @@
     "type": "git",
     "url": "git+https://github.com/konsulto/konsulto-mcp.git"
   },
-  "homepage": "https://github.com/konsulto/konsulto-mcp#readme",
+  "homepage": "https://konsulto.io/platform/agents",
   "bugs": {
     "url": "https://github.com/konsulto/konsulto-mcp/issues"
   },

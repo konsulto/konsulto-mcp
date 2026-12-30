@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-30
+
+### Changed
+
+- A shorter README. The less common ways to connect, and troubleshooting, moved
+  to `docs/setup.md`.
+
 ## [0.12.1] - 2026-12-30
 
 ### Changed
