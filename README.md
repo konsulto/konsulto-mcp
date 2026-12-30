@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://konsulto.io/platform/agents"><img src="https://raw.githubusercontent.com/konsulto/konsulto-mcp/002c9a5f4b08157056ca2f723fe086843c40a049/assets/banner.png" alt="Konsulto MCP: your AI agent writes the finding, your team signs it off" width="100%"></a>
+  <a href="https://konsulto.io/platform/agents"><img src="https://raw.githubusercontent.com/konsulto/konsulto-mcp/40a9c3fb4d1277cb27c91158f11d65742d716c8c/assets/hero.gif" alt="Your agent writes it. You sign it off." width="100%"></a>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@ You need Node.js 20 or newer, and a Konsulto workspace where an admin has turned
 
 ## Then just ask
 
-> Write up the SQL injection from the screenshots in `./sqli-login`
+> Write up the IDOR from the screenshots in `./invoice-download`
 
 > Which critical findings are still open?
 
