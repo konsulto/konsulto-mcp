@@ -122,7 +122,7 @@ Every tool is prefixed `konsulto_*` so it doesn't collide with other MCPs (Burp,
 |---|---|
 | `konsulto_get_finding_format` | Return the section structure + markdown authoring rules (and an optional template starter) for composing a finding in this audit. Call before `compose_finding`. |
 | `konsulto_compose_finding` | Create a finding with a fully-formatted body. Author each section as markdown in `sections`; the backend converts it to rich Tiptap (code blocks, tables, lists, links). Place images inline with `![caption](evidence:<evidenceId>)`; pass `language` for the heading language. Reports where each image landed and any unfilled image placeholders. |
-| `konsulto_update_finding` | Change scalar fields (title, severity, status, taxonomy, assets). |
+| `konsulto_update_finding` | Change scalar fields (title, impact and likelihood, which give the severity, status, taxonomy, assets). |
 | `konsulto_record_retest` | Record that a finding was checked again after a fix: fixed, partially fixed or not fixed, what was seen, and proof. Two-step: the first call previews, `confirmRound` records. The status follows the result. |
 | `konsulto_bulk_update_status` | Mass status change. Supports `dryRun: true` for preview. |
 | `konsulto_delete_finding` | Delete one finding by ID (moves it to Trash, restorable from the web app). Two-step: the first call previews, `confirm: true` deletes. |

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
+### Changed
+
+- Severity follows from impact and likelihood. `konsulto_compose_finding` and
+  `konsulto_update_finding` explain the table to the agent, work out the severity
+  from the two, and refuse one that contradicts them (such as low + low as "low",
+  which is informative) before anything is written. A severity without the two
+  is refused as well, with the pairs that give it.
+- A finding without a template needs both.
+- `konsulto_get_finding` and the answers after a change show the impact and
+  likelihood beside the severity.
+
 ## [0.11.0] - 2026-12-29
 
 ### Added

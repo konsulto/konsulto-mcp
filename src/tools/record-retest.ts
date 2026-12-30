@@ -66,7 +66,7 @@ export function registerRecordRetest(server: McpServer, { client }: { client: Ap
       severityLeft: z
         .enum(['critical', 'high', 'medium', 'low', 'informative'])
         .optional()
-        .describe('Only for partially_fixed: how severe what remains is. Omit when it is unchanged.'),
+        .describe('Only for partially_fixed: how severe what remains is. Omit when it is unchanged. The finding\'s impact and likelihood move to match it.'),
       evidence: z
         .array(z.object({ evidenceId: id('evidence'), caption: z.string().max(500).optional() }))
         .max(10)
